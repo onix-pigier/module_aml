@@ -1,0 +1,421 @@
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// -----------------------------------------------------------------------------
+// Énumérations
+// -----------------------------------------------------------------------------
+
+enum TypeService {
+  PAYIN // paiement marchand, cashout
+  PAYOUT // cashin (dépôt sur compte client)
+}
+
+/// Périmètre d'une règle ou d'un compteur : un type de service ou les deux.
+enum PerimetreService {
+  PAYIN
+  PAYOUT
+  TOUS
+}
+
+enum NatureOperation {
+  PAIEMENT_MARCHAND // PAYIN
+  CASHOUT // PAYIN
+  CASHIN // PAYOUT
+}
+
+enum Statut {
+  ACTIF
+  INACTIF
+}
+
+enum TypePartenaire {
+  DISTRIBUTEUR
+  B2B
+}
+
+enum StatutOperationnel {
+  EN_ATTENTE // verdict rendu, exécution non confirmée
+  REUSSIE
+  ECHOUEE
+  ANNULEE
+}
+
+enum Verdict {
+  AUTORISEE
+  BLOQUEE
+}
+
+enum FamilleRegle {
+  REGLEMENTAIRE // règle communautaire (UMOA)
+  INTERNE // garde-fou propre à l'entreprise
+}
+
+enum MomentControle {
+  AVANT
+  APRES
+}
+
+enum Periode {
+  HEURE
+  JOUR
+  SEMAINE
+  MOIS
+}
+
+enum ConsequenceRegle {
+  BLOQUER // blocage de la transaction seule
+  BANNIR // interdiction : blocage + inscription en liste noire
+}
+
+enum ResultatEvaluation {
+  CONFORME
+  VIOLEE
+}
+
+enum TypeCible {
+  TELEPHONE
+  AGENCE
+  PARTENAIRE
+}
+
+enum RoleAgence {
+  ORIGINE
+  DESTINATION
+}
+
+enum EtatReservation {
+  PROVISOIRE
+  CONFIRMEE
+  LIBEREE // exécution échouée, annulée ou réservation expirée
+}
+
+enum NatureAlerte {
+  INTERDICTION
+  SEUIL
+}
+
+enum ConsequenceAlerte {
+  BLOCAGE
+  BANNISSEMENT
+}
+
+enum StatutTraitement {
+  NOUVELLE
+  EN_COURS
+  TRAITEE
+  CLASSEE
+}
+
+enum TypeCibleListeNoire {
+  TELEPHONE
+  IDENTITE
+  AGENCE
+}
+
+enum OrigineInscription {
+  MANUELLE
+  AUTOMATIQUE
+}
+
+enum PorteeListeNoire {
+  TOUS_SERVICES
+  UN_SERVICE
+}
+
+enum StatutListeNoire {
+  ACTIVE
+  LEVEE_DEMANDEE // maker : levée demandée, en attente du checker
+  LEVEE
+}
+
+
+model Service {
+  code                String      @id // ex. ORANGE_CASHIN
+  libelle             String
+  typeService         TypeService
+  regimeReglementaire String
+  statut              Statut      @default(ACTIF)
+
+  transactions      Transaction[] // RELEVER (0,N)
+  regles            RegleAml[]    @relation("Concerner") // CONCERNER (0,N)
+  inscriptionsListe ListeNoire[] // portée UN_SERVICE
+
+  @@map("service")
+}
+
+// -----------------------------------------------------------------------------
+// PARTENAIRE RÉSEAU
+// -----------------------------------------------------------------------------
+
+model PartenaireReseau {
+  code          String         @id
+  type          TypePartenaire
+  raisonSociale String
+  statut        Statut         @default(ACTIF)
+
+  agences      Agence[] // APPARTENIR (0,N)
+  transactions Transaction[] // BÉNÉFICIER (0,N)
+  regles       RegleAml[]    @relation("Encadrer") // ENCADRER (0,N)
+
+  @@map("partenaire_reseau")
+}
+
+// -----------------------------------------------------------------------------
+// AGENCE
+// -----------------------------------------------------------------------------
+
+model Agence {
+  code    String @id
+  libelle String
+  statut  Statut @default(ACTIF)
+
+  // APPARTENIR : Agence (1,1) — Partenaire (0,N)
+  partenaireCode String
+  partenaire     PartenaireReseau @relation(fields: [partenaireCode], references: [code])
+
+  implications ImpliquerAgence[] // IMPLIQUER (0,N)
+  regles       RegleAml[]        @relation("Viser") // VISER (0,N)
+
+  @@index([partenaireCode])
+  @@map("agence")
+}
+
+// -----------------------------------------------------------------------------
+// TRANSACTION
+// -----------------------------------------------------------------------------
+
+model Transaction {
+  reference       String          @id // référence fournie par la plateforme appelante
+  natureOperation NatureOperation
+  montant         Decimal         @db.Decimal(18, 2)
+  devise          String          @default("XOF") @db.Char(3)
+  dateHeure       DateTime
+
+  numeroOrigine     String? // téléphone normalisé (+225…) ; absent si l'origine est une agence
+  numeroDestination String? // téléphone normalisé
+
+  // Identité déclarée (facultative) : sert uniquement au rapprochement liste noire
+  nomDeclare        String?
+  prenomDeclare     String?
+  dateNaissanceDecl DateTime? @db.Date
+  lieuNaissanceDecl String?
+
+  statutOperationnel StatutOperationnel @default(EN_ATTENTE)
+  verdict            Verdict
+  score              Int                @default(0) // taux de consommation du plafond le plus élevé (×100)
+
+  // Idempotence : même clé + même empreinte = même réponse ; même clé + autre empreinte = 409
+  cleIdempotence   String @unique
+  empreinteContenu String
+
+  creeLe      DateTime  @default(now())
+  confirmeeLe DateTime?
+
+  // RELEVER : Transaction (1,1) — Service (0,N)
+  serviceCode String
+  service     Service @relation(fields: [serviceCode], references: [code])
+
+  // BÉNÉFICIER : Transaction (0,1) — Partenaire (0,N)
+  partenaireBenefCode String?
+  partenaireBenef     PartenaireReseau? @relation(fields: [partenaireBenefCode], references: [code])
+
+  agences      ImpliquerAgence[] // IMPLIQUER (0,2)
+  evaluations  Evaluation[] // ÉVALUER (0,N)
+  reservations Reservation[] // ALIMENTER (0,N)
+  alertes      Alerte[] // GÉNÉRER (0,N)
+
+  @@index([numeroOrigine, dateHeure])
+  @@index([numeroDestination, dateHeure])
+  @@index([serviceCode, dateHeure])
+  @@index([verdict, dateHeure])
+  @@map("transaction")
+}
+
+/// IMPLIQUER : Transaction (0,2) — Agence (0,N), attribut Rôle.
+/// Au plus une agence d'origine et une agence de destination par transaction.
+model ImpliquerAgence {
+  transactionRef String
+  role           RoleAgence
+  agenceCode     String
+
+  transaction Transaction @relation(fields: [transactionRef], references: [reference], onDelete: Cascade)
+  agence      Agence      @relation(fields: [agenceCode], references: [code])
+
+  @@id([transactionRef, role])
+  @@index([agenceCode])
+  @@map("impliquer_agence")
+}
+
+// -----------------------------------------------------------------------------
+// RÈGLE AML
+// -----------------------------------------------------------------------------
+
+model RegleAml {
+  code            String           @id
+  version         Int              @default(1) // incrémentée à chaque modification de seuil
+  famille         FamilleRegle
+  intitule        String
+  typeServiceVise PerimetreService @default(TOUS)
+  momentControle  MomentControle   @default(AVANT)
+  periode         Periode? // null = règle unitaire (montant max par transaction)
+
+  nbMaxTransactions        Int?
+  montantCumuleMax         Decimal? @db.Decimal(18, 2)
+  montantMaxParTransaction Decimal? @db.Decimal(18, 2) // dont plafond PAYOUT
+  serieMontantsMax         Int? // nb max de montants identiques répétés sur la période
+  delaiMinimalSecondes     Int? // délai minimal entre deux transactions d'une même cible
+
+  consequence           ConsequenceRegle @default(BLOQUER)
+  seuilSignalementScore Int              @default(70)
+  statut                Statut           @default(ACTIF)
+  creeLe                DateTime         @default(now())
+  modifieLe             DateTime         @updatedAt
+
+  services      Service[]          @relation("Concerner") // CONCERNER (1,N)
+  agences       Agence[]           @relation("Viser") // VISER (0,N)
+  partenaires   PartenaireReseau[] @relation("Encadrer") // ENCADRER (0,N)
+  accumulations Accumulation[]     @relation("Comparer") // COMPARER (0,N)
+  evaluations   Evaluation[] // ÉVALUER (0,N)
+  alertes       Alerte[] // DÉCLENCHER (0,N)
+
+  @@index([statut, typeServiceVise])
+  @@map("regle_aml")
+}
+
+/// ÉVALUER : Transaction (0,N) — Règle AML (0,N), attribut Résultat.
+model Evaluation {
+  transactionRef   String
+  regleCode        String
+  regleVersion     Int // version appliquée (traçabilité)
+  resultat         ResultatEvaluation
+  valeurMesuree    Decimal?           @db.Decimal(18, 2) // valeur après transaction
+  seuilApplique    Decimal?           @db.Decimal(18, 2)
+  tauxConsommation Int? // valeurMesuree / seuilApplique × 100
+  evalueeLe        DateTime           @default(now())
+
+  transaction Transaction @relation(fields: [transactionRef], references: [reference], onDelete: Cascade)
+  regle       RegleAml    @relation(fields: [regleCode], references: [code])
+
+  @@id([transactionRef, regleCode])
+  @@index([regleCode, resultat])
+  @@map("evaluation")
+}
+
+// -----------------------------------------------------------------------------
+// ACCUMULATION
+// -----------------------------------------------------------------------------
+
+model Accumulation {
+  numero         String           @id @default(cuid())
+  typeCible      TypeCible
+  valeurCible    String // téléphone normalisé, code agence ou code partenaire
+  perimetre      PerimetreService @default(TOUS)
+  periode        Periode
+  tranchePeriode String // HEURE 2026112610 · JOUR 20261126 · SEMAINE 2026-W48 · MOIS 202611
+
+  nbTransactions Int       @default(0)
+  montantCumule  Decimal   @default(0) @db.Decimal(18, 2)
+  soldeCalcule   Decimal   @default(0) @db.Decimal(18, 2) // PAYIN − PAYOUT ; calculé, non utilisé par les règles en V1
+  serieMontants  Json      @default("{}") // { "10000": 4, "25000": 1 } : occurrences par montant
+  derniereOpLe   DateTime? // pour la règle de délai minimal
+
+  regles       RegleAml[]    @relation("Comparer") // COMPARER (0,N)
+  reservations Reservation[] // ALIMENTER (0,N)
+
+  @@unique([typeCible, valeurCible, perimetre, periode, tranchePeriode])
+  @@map("accumulation")
+}
+
+/// ALIMENTER : Transaction (0,N) — Accumulation (0,N), attribut État de la réservation.
+/// Avant : PROVISOIRE (compteurs incrémentés). Après : CONFIRMEE, ou LIBEREE (compteurs décrémentés).
+model Reservation {
+  transactionRef  String
+  accumulationNum String
+  etat            EtatReservation @default(PROVISOIRE)
+  montant         Decimal         @db.Decimal(18, 2) // montant réservé, nécessaire pour libérer
+  expireLe        DateTime
+  creeLe          DateTime        @default(now())
+  modifieLe       DateTime        @updatedAt
+
+  transaction  Transaction  @relation(fields: [transactionRef], references: [reference], onDelete: Cascade)
+  accumulation Accumulation @relation(fields: [accumulationNum], references: [numero])
+
+  @@id([transactionRef, accumulationNum])
+  @@index([etat, expireLe])
+  @@map("reservation")
+}
+
+// -----------------------------------------------------------------------------
+// ALERTE (porte le blocage)
+// -----------------------------------------------------------------------------
+
+model Alerte {
+  numero           String            @id @default(cuid())
+  dateHeure        DateTime          @default(now())
+  nature           NatureAlerte
+  consequence      ConsequenceAlerte
+  motif            String
+  statutTraitement StatutTraitement  @default(NOUVELLE)
+
+  // GÉNÉRER : Alerte (1,1) — Transaction (0,N)
+  transactionRef String
+  transaction    Transaction @relation(fields: [transactionRef], references: [reference])
+
+  // DÉCLENCHER : Alerte (1,1) — Règle AML (0,N)
+  regleCode String
+  regle     RegleAml @relation(fields: [regleCode], references: [code])
+
+  // ENTRAÎNER : Alerte (0,1) — Liste noire (0,N)
+  listeNoireNum String?
+  listeNoire    ListeNoire? @relation(fields: [listeNoireNum], references: [numero])
+
+  @@index([transactionRef])
+  @@index([statutTraitement, dateHeure])
+  @@map("alerte")
+}
+
+// -----------------------------------------------------------------------------
+// LISTE NOIRE
+// -----------------------------------------------------------------------------
+
+model ListeNoire {
+  numero          String              @id @default(cuid())
+  typeCible       TypeCibleListeNoire
+  telephone       String? // normalisé (+225…)
+  nom             String? // normalisé : majuscules, sans accents ni espaces superflus
+  prenom          String?
+  dateNaissance   DateTime?           @db.Date
+  lieuNaissance   String?
+  numeroPiece     String?
+  agenceCode      String? // si typeCible = AGENCE
+  cause           String
+  description     String?
+  origine         OrigineInscription
+  portee          PorteeListeNoire    @default(TOUS_SERVICES)
+  dateInscription DateTime            @default(now())
+  statut          StatutListeNoire    @default(ACTIVE)
+
+  inscritPar       String // utilisateur ou "SYSTEME"
+  leveeDemandeePar String? // maker
+  leveeValideePar  String? // checker, distinct du maker
+  dateLevee        DateTime?
+
+  // Portée UN_SERVICE
+  serviceCode String?
+  service     Service? @relation(fields: [serviceCode], references: [code])
+
+  alertes Alerte[] // ENTRAÎNER (0,N)
+
+  @@index([telephone, statut])
+  @@index([nom, prenom, dateNaissance, statut])
+  @@index([numeroPiece, statut])
+  @@index([agenceCode, statut])
+  @@map("liste_noire")
+}
