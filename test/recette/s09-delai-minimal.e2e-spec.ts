@@ -1,5 +1,5 @@
 // Scénario 9 : délai minimal entre deux transactions (5 s < 10 s) → bloquée.
-import { demarrerApp, motif, plateforme, remettreAZero, type Recette } from './support/app.js';
+import { controle, demarrerApp, motif, plateforme, remettreAZero, type Recette } from './support/app.js';
 import { demande, numeroCI } from './support/donnees.js';
 
 describe('Scénario 9 — Délai minimal entre deux transactions (5 s < 10 s)', () => {
@@ -34,5 +34,19 @@ describe('Scénario 9 — Délai minimal entre deux transactions (5 s < 10 s)', 
     r.horloge.avancer(7);
     const res = await plateforme(r.app).post('/aml/v1/evaluations', paiement()).expect(200);
     expect(res.body.verdict).toBe('AUTORISEE');
+  });
+
+  it('écart exactement égal au délai (10 s pile) : autorisée (AGENTS.md §12, violation seulement si écart < délai)', async () => {
+    r.horloge.avancer(10);
+    const res = await plateforme(r.app).post('/aml/v1/evaluations', paiement()).expect(200);
+    expect(res.body.verdict).toBe('AUTORISEE');
+    expect(controle(res.body, 'R_DELAI_NUMERO')).toMatchObject({ resultat: 'CONFORME', valeurMesuree: 10, seuil: 10, taux: null });
+  });
+
+  it('9,999 s après : bloquée', async () => {
+    r.horloge.regler(new Date(r.horloge.maintenant().getTime() + 9_999));
+    const res = await plateforme(r.app).post('/aml/v1/evaluations', paiement()).expect(200);
+    expect(res.body.verdict).toBe('BLOQUEE');
+    expect(motif(res.body, 'R_DELAI_NUMERO')).toMatchObject({ valeurMesuree: 9, seuil: 10 });
   });
 });

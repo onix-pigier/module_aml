@@ -194,6 +194,16 @@ La recette remet les données transactionnelles à zéro avant de s'exécuter. L
   - module 5 : transition `UPDATE … WHERE statOp = 'EN_ATTENTE'` sur TRANSACTION **d'abord**, puis `liberer` / `confirmer`, dans la même transaction ; `confirmer` recompte toute réservation LIBEREE, sa sûreté repose sur cette transition ;
   - module 6 (réinitialisation) : même protocole (`verrouillerExistants`), réservations PROVISOIRE calculées depuis ALIMENTER sous le verrou ; jamais de DELETE de compteur.
 
+**Module 4 — pipeline** (`src/evaluations/`)
+- [proposé] Validation de forme par Zod (`StandardSchemaValidationPipe`, provider `APP_PIPE`) → 400 ; contrôles métier du niveau 1 dans le service → 422. Dépendance ajoutée : `zod`.
+- [proposé] `controles` : une entrée par mesure (règle × cible × plafond), dans l'ordre réglementaires puis internes, puis par code ; `motifs` = mesures violées ; format exact des annexes (sans champ cible). EVALUER garde la mesure la plus consommée.
+- [proposé] Délai minimal avec transaction précédente : `valeurMesuree` = écart en secondes (arrondi inférieur), `seuil` = délai, `taux` null.
+- [proposé] Alerte : une par règle violée et par cible ; motif « [CODE] intitulé — CIBLE valeur — mesure : valeur pour un maximum (ou minimum) de seuil », 255 caractères au plus. Partie listée : alerte BLOCAGE sur la règle technique `R_LISTE_NOIRE_<pays>` (règle active du pays, sans cible, code préfixé `R_LISTE_NOIRE`), une par inscription détectée, `listeNoire` = cette inscription.
+- [proposé] BANNIR sur une cible PARTENAIRE : pas de type de liste noire pour un partenaire → blocage seul, journalisé.
+- [proposé] Simulation : même pipeline dans une transaction SQL annulée, sous une référence interne `SIM-…` (aucun conflit d'idempotence) ; réponse avec la référence de la demande et `alertes: []`.
+- [proposé] Partenaire déduit de l'agence d'origine, sinon de destination ; fourni, il doit être celui d'une des agences présentes.
+- Latence mesurée (`test/integration/latence.int-spec.ts`, application et client de test dans le même processus Node) : évaluation isolée médiane ≈ 65-70 ms, max ≈ 150-175 ms ; 25 évaluations simultanées sans contention : médiane ≈ 0,85 s, max ≈ 1,1 s (limite processeur du processus Node, un pool plus grand n'aide pas) ; scénario 12 (25 sur la même agence, sérialisées par le verrou) ≈ 2,5 s pour la dernière.
+
 **[validé — arbitrages du 30/11/2026, suite]**
 - `RESERVATION_TTL_SECONDES` = **900 s** (15 min), variable d'environnement globale. Justification : en AML, surcompter vaut mieux que sous-compter ; une réservation garde le montant dans les cumuls pendant toute la durée raisonnable d'une exécution, et une confirmation tardive est de toute façon recomptée.
 - Série de montants : une transaction BLOQUEE n'a pas de réservation et **ne compte pas** dans la série (« non libérées » = réservations PROVISOIRE ou CONFIRMEE). V2 : compter les tentatives bloquées.
