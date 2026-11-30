@@ -155,7 +155,7 @@ La recette remet les données transactionnelles à zéro avant de s'exécuter. L
 - Délai minimal : calculé depuis la dernière transaction autorisée et non libérée du même numéro dans `TRANSACTION` (toutes tranches confondues), sous le verrou des compteurs de ce numéro.
 - **[validé]** Série de montants identiques : calculée depuis `TRANSACTION` (transactions non libérées, même cible, même tranche, même montant), sous le verrou des compteurs de la cible, comme le délai. `serie_Acc` n'est pas une source de vérité.
 - Heure de référence des tranches : heure du serveur en UTC (la Côte d'Ivoire et la Guinée sont en UTC+0) ; `dateHeure` du client est enregistrée mais ne choisit pas la tranche. Horloge injectable pour les tests.
-- Verrouillage : tri par clé naturelle (`typeCib`, `valCib`, `perim`, `period`, `tranche`) pour l'insertion comme pour le `FOR UPDATE` ; pool, `maxWait` et `timeout` Prisma réglés explicitement pour le scénario 12 ; tous les compteurs alimentés par la transaction (voir « Compteurs tenus ») sont verrouillés.
+- Verrouillage : tri par clé naturelle (`code_Pays`, `typeCib`, `valCib`, `perim`, `period`, `tranche`) pour l'insertion comme pour le `FOR UPDATE` ; pool, `maxWait` et `timeout` Prisma réglés explicitement pour le scénario 12 ; tous les compteurs alimentés par la transaction (voir « Compteurs tenus ») sont verrouillés.
 - Alerte sur partie en liste noire : RG 22 impose une règle, donc une règle technique `R_LISTE_NOIRE` (famille INTERNE) dans le seed. La cible figure dans `motif_Al` (annexe 2).
 - Levée en deux étapes : étape 1 → `stat_LN` = `LEVEE_DEMANDEE`, `valLev_LN` = demandeur ; étape 2 refusée si validateur = demandeur, sinon `stat_LN` = `LEVEE` et `valLev_LN` = « demandeur / validateur ».
 - Réinitialisation (scénario 16) : corps `{ portee, motif, confirmer }` ; sans `confirmer: true`, la route renvoie seulement l'aperçu avant / après ; sans motif, 422.
@@ -188,12 +188,12 @@ La recette remet les données transactionnelles à zéro avant de s'exécuter. L
 - [proposé] Routes de consultation du service conformité avec `x-utilisateur` : `/accumulations/cumuls`, `/transactions-signalees`, `/alertes`, `/liste-noire`.
 - Exigence pour le module 4 : `dateEval_Trans` est écrit depuis `Horloge` (jamais le défaut `now()` de la base), sinon délai, tranches et expiration divergent dans la recette.
 
-**[à confirmer]**
-- `RESERVATION_TTL_SECONDES` : durée de vie d'une réservation provisoire avant expiration. Valeur provisoire : 900 s (15 min).
+**[validé — arbitrages du 30/11/2026, suite]**
+- `RESERVATION_TTL_SECONDES` = **900 s** (15 min), variable d'environnement globale. Justification : en AML, surcompter vaut mieux que sous-compter ; une réservation garde le montant dans les cumuls pendant toute la durée raisonnable d'une exécution, et une confirmation tardive est de toute façon recomptée.
+- Série de montants : une transaction BLOQUEE n'a pas de réservation et **ne compte pas** dans la série (« non libérées » = réservations PROVISOIRE ou CONFIRMEE). V2 : compter les tentatives bloquées.
+- Délai minimal : un écart **égal** au délai est autorisé ; violation seulement si écart < délai (10 s pile = autorisée).
 
 **[à confirmer]** (relevés par la revue du module 2 ; les tests encodent l'hypothèse indiquée)
-- Série de montants : une transaction BLOQUEE n'a pas de réservation, donc ne compte pas dans la série (hypothèse retenue : « non libérées » = réservations PROVISOIRE ou CONFIRMEE). Aucun test ne tranche encore.
-- Délai minimal : écart exactement égal au délai (10 s) autorisé, par cohérence avec « violée si strictement » (§7) ? Non testé.
 - Choix encodés dans la recette, non écrits dans le mémoire : inscription automatique sans service (`code_Serv` NULL = tous services, RG 33) ; cumuls d'une cible inconnue = 200 avec des zéros ; `valeurCible` accepté au format national et normalisé ; motif de réinitialisation fait d'espaces = 422 ; `avant` / `apres` = `{ nbTransactions, montantCumule }` ; `dateReinit_Acc` et expiration des réservations mesurées avec l'horloge du module (`Horloge`, jamais `new Date()`) ; levée : 200 aux deux étapes, champ de réponse `validationLevee`.
 
 ## 13. Consignes aux agents IA
