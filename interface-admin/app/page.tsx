@@ -114,7 +114,7 @@ export default function Administration() {
       const decalage = tranches(r) !== tranches(apercu.resultat);
       setMessage(
         decalage
-          ? { genre: 'erreur', texte: `Réinitialisation enregistrée au nom de ${apercu.auteur}, mais les tranches ont changé depuis l'aperçu (changement d'heure ou de jour) : vérifiez le tableau avant / après ci-dessous.` }
+          ? { genre: 'erreur', texte: `Réinitialisation enregistrée au nom de ${apercu.auteur}, mais les compteurs réinitialisés diffèrent de l'aperçu (changement d'heure ou de jour, ou nouveaux compteurs) : vérifiez le tableau avant / après ci-dessous.` }
           : { genre: 'succes', texte: `Réinitialisation enregistrée au nom de ${apercu.auteur}.` },
       );
       setCumuls(await consulterCumuls(ids, cibleConsultee!));

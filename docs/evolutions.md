@@ -1,6 +1,6 @@
 # Évolutions (V2) et limites connues de la V1
 
-Décisions du 01/12/2026, après revue par les agents du projet (architect, code-reviewer, database-specialist, test-engineer). Chaque évolution change le MLD ou le contrat d'API du mémoire : elle est volontairement hors V1.
+Décisions du 30/11/2026, après revue par les agents du projet (architect, code-reviewer, database-specialist, test-engineer). Chaque évolution change le MLD ou le contrat d'API du mémoire : elle est volontairement hors V1.
 
 ## Évolutions proposées
 

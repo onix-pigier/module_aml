@@ -96,9 +96,9 @@ export class EvaluationsService implements OnApplicationBootstrap {
 
   /**
    * Configuration (RG 22) : tout pays actif doit avoir sa règle technique de liste noire, sinon une
-   * partie listée de ce pays produirait une erreur au lieu d'un verdict. Démarrage refusé, avec les
-   * pays en cause. Une modification ultérieure en base reste couverte par le 500 explicite
-   * de `bloquerPartiesListees` (jamais d'autorisation).
+   * partie listée de ce pays produit une erreur 500 au lieu d'un verdict (`bloquerPartiesListees`,
+   * jamais d'autorisation). Signalé au démarrage en erreur, pays par pays, sans empêcher le
+   * démarrage : un pays mal configuré ne doit pas rendre les autres pays indisponibles.
    */
   async onApplicationBootstrap(): Promise<void> {
     const incomplets = await this.prisma.pays.findMany({
@@ -108,9 +108,10 @@ export class EvaluationsService implements OnApplicationBootstrap {
     });
     if (incomplets.length > 0) {
       const codes = incomplets.map((p) => p.code);
-      throw new Error(
-        `Pays actifs sans règle technique de liste noire (RG 22) : ${codes.join(', ')}. ` +
-          `Créer une règle active sans cible dont le code commence par R_LISTE_NOIRE (ex. R_LISTE_NOIRE_${codes[0]}) : voir docs/ajouter-un-pays.md`,
+      this.logger.error(
+        `Pays actifs sans règle technique de liste noire (RG 22) : ${codes.join(', ')}. Une partie listée de ces pays produira ` +
+          `une erreur 500 sans verdict. Créer une règle active sans cible dont le code commence par R_LISTE_NOIRE ` +
+          `(ex. R_LISTE_NOIRE_${codes[0]}) : voir docs/ajouter-un-pays.md`,
       );
     }
   }

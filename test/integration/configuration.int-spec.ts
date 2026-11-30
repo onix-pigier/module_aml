@@ -1,41 +1,81 @@
-// RG 22 : un pays actif sans règle technique de liste noire empêche le démarrage (configuration
-// incomplète détectée au déploiement, pas à la première partie listée).
+// RG 22 : un pays actif sans règle technique de liste noire est signalé en erreur au démarrage,
+// sans empêcher les autres pays de fonctionner ; une partie listée de ce pays reçoit un 500 sans
+// verdict (jamais d'autorisation).
+import { Logger, type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import pg from 'pg';
+import request from 'supertest';
 import { AppModule } from '../../src/app.module.js';
-import { URL_BASE_TEST } from '../../vitest.config.e2e.js';
+import { CLE_API_TEST, URL_BASE_TEST } from '../../vitest.config.e2e.js';
+
+const base = new pg.Client({ connectionString: URL_BASE_TEST });
+
+/** Purge idempotente du pays de test (règles d'abord : clé étrangère). */
+async function purger(): Promise<void> {
+  await base.query(`TRUNCATE TABLE alerte, evaluer, alimenter, impliquer, comparer, accumulation, liste_noire, "transaction"`);
+  await base.query(`DELETE FROM regle_aml WHERE "code_Pays" = 'ZZ'`);
+  await base.query(`DELETE FROM pays WHERE "code_Pays" = 'ZZ'`);
+}
+
+async function demarrer(): Promise<INestApplication> {
+  const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+  const app = moduleRef.createNestApplication();
+  await app.init();
+  return app;
+}
 
 describe('Configuration : règle technique de liste noire par pays', () => {
-  const base = new pg.Client({ connectionString: URL_BASE_TEST });
-  beforeAll(() => base.connect());
-  afterAll(async () => {
-    await base.query(`DELETE FROM pays WHERE "code_Pays" = 'ZZ'`);
-    await base.end();
+  beforeAll(async () => {
+    await base.connect();
+    await purger();
   });
-
-  it('démarrage refusé si un pays actif n’a pas de règle R_LISTE_NOIRE, avec le pays en cause', async () => {
-    await base.query(`INSERT INTO pays ("code_Pays", "lib_Pays", "dev_Pays", "stat_Pays") VALUES ('ZZ', 'Pays de test', 'USD', 'ACTIF')`);
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    const app = moduleRef.createNestApplication();
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await purger();
+  });
+  afterAll(async () => {
     try {
-      await expect(app.init()).rejects.toThrow(/Pays actifs sans règle technique de liste noire \(RG 22\) : ZZ\./);
+      await purger();
     } finally {
-      await app.close().catch(() => undefined);
+      await base.end();
     }
   });
 
-  it('avec la règle technique, le démarrage passe', async () => {
+  it('pays actif sans règle R_LISTE_NOIRE : erreur au démarrage nommant le pays ; partie listée = 500 ; les autres pays fonctionnent', async () => {
+    const journal = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    await base.query(`INSERT INTO pays ("code_Pays", "lib_Pays", "dev_Pays", "stat_Pays") VALUES ('ZZ', 'Pays de test', 'USD', 'ACTIF')`);
+    await base.query(`INSERT INTO liste_noire ("num_LN", "typeCib_LN", "tel_LN", "cause_LN", "orig_LN") VALUES ('LN-ZZ', 'TELEPHONE', '+12025550126', 'test', 'MANUELLE')`);
+    const app = await demarrer();
+    try {
+      expect(journal.mock.calls.map((c) => String(c[0]))).toContainEqual(
+        expect.stringContaining('Pays actifs sans règle technique de liste noire (RG 22) : ZZ.'),
+      );
+      const corps = (reference: string, paysCode: string, numeroOrigine: string) => ({
+        reference, cleIdempotence: reference, serviceCode: 'MTN_CASHOUT', paysCode, natureOperation: 'CASHOUT',
+        montant: 1000, dateHeure: '2026-11-30T10:15:00Z', numeroOrigine,
+      });
+      const http = app.getHttpServer();
+      const zz = await request(http).post('/aml/v1/evaluations').set('x-api-key', CLE_API_TEST).send(corps('CONF-ZZ', 'ZZ', '+12025550126')).expect(500);
+      expect(zz.body).not.toHaveProperty('verdict');
+      const ci = await request(http).post('/aml/v1/evaluations').set('x-api-key', CLE_API_TEST).send(corps('CONF-CI', 'CI', '0505000999')).expect(200);
+      expect(ci.body.verdict).toBe('AUTORISEE');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('avec la règle technique, aucune erreur de configuration au démarrage', async () => {
+    const journal = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    await base.query(`INSERT INTO pays ("code_Pays", "lib_Pays", "dev_Pays", "stat_Pays") VALUES ('ZZ', 'Pays de test', 'USD', 'ACTIF')`);
     await base.query(
       `INSERT INTO regle_aml ("code_Reg", "fam_Reg", "int_Reg", "perim_Reg", "moment_Reg", "conseq_Reg", "stat_Reg", "code_Pays")
        VALUES ('R_LISTE_NOIRE_ZZ', 'INTERNE', 'Partie en liste noire', 'TOUS', 'AVANT', 'BLOQUER', 'ACTIF', 'ZZ')`,
     );
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    const app = moduleRef.createNestApplication();
+    const app = await demarrer();
     try {
-      await app.init();
+      expect(journal.mock.calls.map((c) => String(c[0])).filter((m) => m.includes('RG 22'))).toEqual([]);
     } finally {
       await app.close();
-      await base.query(`DELETE FROM regle_aml WHERE "code_Reg" = 'R_LISTE_NOIRE_ZZ'`);
     }
   });
 });

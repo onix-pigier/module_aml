@@ -5,7 +5,7 @@ Le module est multi-pays sans modification du code : chaque pays a sa devise et 
 ## Ce qu'il faut créer
 
 1. **Le pays et sa devise** : tous les plafonds de ses règles sont exprimés dans cette devise (RG 29). Une transaction de ce pays déclarée dans une autre devise est refusée (422, RG 37).
-2. **La règle technique de liste noire** `R_LISTE_NOIRE_<pays>` : obligatoire (RG 22). Sans elle, l'API **refuse de démarrer** et nomme le pays en cause. Si la règle est désactivée pendant que l'API tourne, une partie listée de ce pays produit une erreur 500 explicite, jamais une autorisation.
+2. **La règle technique de liste noire** `R_LISTE_NOIRE_<pays>` : obligatoire (RG 22). Sans elle, l'API signale au démarrage une erreur qui nomme le pays, et une partie listée de ce pays reçoit une erreur 500 sans verdict, jamais une autorisation. Les autres pays continuent de fonctionner.
 3. **Les règles AML du pays**, avec leurs plafonds dans la devise du pays et les services concernés (CONCERNER). Un pays jugé plus risqué reçoit des règles plus strictes : plafonds plus bas, délai plus long, conséquence `BANNIR` plus tôt.
 
 Les services, partenaires et agences sont communs ; la liste noire aussi (un numéro listé est bloqué dans tous les pays).
@@ -28,9 +28,9 @@ SELECT 'R_CUMUL_JOUR_GH', "code_Serv" FROM service WHERE "stat_Serv" = 'ACTIF';
 COMMIT;
 ```
 
-Puis redémarrer l'API : la vérification de démarrage confirme que la configuration est complète. Le pays apparaît dans `GET /aml/v1/pays` et dans l'interface `/admin`.
+Puis redémarrer l'API : aucune erreur « RG 22 » ne doit apparaître dans le journal de démarrage. Le pays apparaît dans `GET /aml/v1/pays` et dans l'interface `/admin`.
 
-## Résultat (vérifié le 30/11/2026)
+## Résultat (essai du 30/11/2026)
 
 Le même montant de 1 000 ne pèse pas pareil selon la devise du pays :
 
