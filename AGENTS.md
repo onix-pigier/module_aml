@@ -1,172 +1,171 @@
-# Mémoire projet AML InTouch
+# Module AML InTouch — consignes projet
 
-## 1. Contexte et objectif
--   Projet académique de conception/réalisation d'un moteur AML pour le
-    Groupe InTouch, dans le cadre d'une soutenance de diplôme.
--   InTouch intervient dans les paiements électroniques et
-    l'agrégation/interconnexion de moyens de paiement.
--   Le moteur est un backend indépendant, API-first, qui évalue les
-    transactions avant règlement et retourne une recommandation au
-    système appelant.
--   Le moteur ne réalise jamais le paiement : le système partenaire
-    reste responsable de son exécution.
--   V1 : contrôle transactionnel temps réel, décision déterministe et
-    traçabilité.
-## 2. Périmètre V1
-**Inclus :** API M2M d'évaluation ; contrôle obligatoire `PRE_AUTH` ;
-identification des parties/contexte réseau ; screening ; règles AML ;
-score et décision ; alertes ; cumuls et réservations provisoires ;
-confirmation du règlement ; audit des évaluations et transitions.
-**Exclus :** exécution/orchestration du paiement ; portefeuille client,
-inscription, dépôt/retrait ; investigation conformité approfondie ;
-gestion de dossiers ; reporting analytique/tableaux de bord historiques
-; évaluation post-exécution comme mode normal. Toutes les transactions
-concernées passent par `PRE_AUTH`.
-## 3. Stack technique du prototype
-  Domaine                                 Choix
-  --------------------------------------- ---------------------------
-  Langage / backend                       TypeScript / NestJS
-  Base / ORM                              PostgreSQL / TypeORM
-  Conteneurisation                        Docker
-  Tests unitaires et intégration          Jest
-  Tests API                               Postman
-  Packages / versionnement                Yarn / Git-GitHub
-  Hébergement de démonstration envisagé   VPS Linux Ubuntu + Docker
-Ces choix décrivent le prototype académique, pas une infrastructure
-officiellement adoptée par InTouch. Hébergeur et capacité serveur
-restent à déterminer. **Redis n'est pas retenu** : PostgreSQL suffit en
-V1 pour les cumuls et réservations. Ne pas ajouter de technologie sans
-besoin justifié.
-## 4. Architecture
--   Cible : monolithe modulaire NestJS ; PostgreSQL est la source de
-    vérité.
--   Transactions SQL et mécanismes de verrouillage adaptés pour la
-    cohérence des cumuls/réservations en concurrence.
--   Pas de microservices ni de composants distribués inutiles en V1.
--   Modules indicatifs : `evaluations`, `transactions`, `parties`,
-    `screening`, `rules`, `scoring`, `decisions`, `alerts`,
-    `accumulations`, `confirmations`, `audit`.
--   Conserver la structure et les conventions déjà présentes dans le
-    dépôt si elles existent.
-## 5. Entités métier retenues
-Neuf entités principales : `PARTENAIRE_RESEAU`, `AGENCE`, `SERVICE`,
-`TRANSACTION`, `REGLE_AML`, `ACCUMULATION`, `ALERTE`, `LISTE_NOIRE`,
-`ACTEUR_SURVEILLE`. - Ne pas multiplier les entités sans nécessité
-démontrée. - Pas de `GUICHET`, `GUICHETIER` ou `GROUPE_RESEAU` dans le
-périmètre retenu. - Pas de rapprochement d'identités entre
-providers/partenaires en V1 : les parties sont isolées par partenaire. -
-Ne pas inventer un processus KYC complet ; utiliser les identifiants
-disponibles des parties.
-## 6. Parcours fonctionnels
-1.  Réception/validation de la demande et idempotence.
-2.  Identification des parties et du contexte réseau.
-3.  Screening des acteurs surveillés et listes configurées.
-4.  Application des règles AML pertinentes.
-5.  Calcul du score et détermination de la décision.
-6.  Génération des alertes et réservation des cumuls.
-7.  Retour de la décision au système partenaire.
-8.  Confirmation du règlement et mise à jour des réservations, sans
-    nouvelle évaluation.
-## 7. Règles AML et décision
--   Conditions d'une règle reliées par `AND` ou `OR`.
--   Fenêtres : horaire, journalière, hebdomadaire, mensuelle.
--   Contrôles : nombre d'opérations, montants cumulés, seuils,
-    fractionnement, plafonds payout.
--   Actions : `BLOCK`, `REVIEW`, `WARN`; priorité :
-    `BLOCK > REVIEW > WARN`.
--   Correspondance : `BLOCK` → `REJECTED` ; `REVIEW` → `REVIEW` ; `WARN`
-    → `APPROVED`.
--   Score indicatif, il ne détermine pas seul la décision :
-    `score = min(100, somme des poids_score des règles déclenchées)`.
--   Chaque règle compte une seule fois par évaluation ; aucune règle
-    déclenchée = score `0`.
--   Distinguer état de traitement d'une alerte, effet de l'alerte,
-    décision transactionnelle et bannissement d'un acteur.
-## 8. Cumuls et réservations
--   Les réservations provisoires intègrent les transactions en cours
-    dans les cumuls AML.
--   `REVIEW` entraîne également une réservation provisoire.
--   TTL configurable par partenaire, avec valeur globale de repli.
--   À expiration : politique `retain`, aucune libération automatique ;
-    statut `EXPIRED_PENDING_RECONCILIATION`.
--   `CONFIRMED` : réservation convertie en montant confirmé, toujours
-    comptabilisé.
--   `FAILED` ou `CANCELLED` : réservation libérée.
--   Transitions auditables ; éviter doubles libérations et incohérences
-    concurrentes.
--   Statuts envisagés : `PROVISOIRE`, `CONFIRME`, `LIBERE`,
-    `EXPIRED_PENDING_RECONCILIATION`, `NON_APPLICABLE`.
-## 9. API et routing
-**Évaluation :** `POST /aml/v1/evaluations` - Contrôle V1 : `PRE_AUTH`
-uniquement. - Entrée : `idempotency_key`, `timestamp_eval`, transaction,
-contexte réseau, parties. - Transaction : `transaction_id`, `type_flux`,
-`type_transac`, `montant`, `devise`, `date_heure`. - Contexte :
-`partenaire_id`, `agence_id`, `service_id`, `canal`. - Parties :
-émetteur et bénéficiaire ; identifiants possibles : téléphone normalisé,
-pièce, autre identifiant, nom, pays. - Au moins un identifiant
-exploitable parmi les parties. - `solde_calcule` a été retiré : ne pas
-le réintroduire. - `transaction_id` unique au minimum dans le périmètre
-partenaire. - Même clé + même contenu = retransmission idempotente ;
-même clé + contenu différent = `409`. Nouvelle opération = nouvelle
-clé. - Montants : représentation monétaire exacte, pas de flottant
-binaire.
-**Confirmation :** `POST /aml/v1/evaluations/{transaction_id}/confirm` -
-Corps prévu : `idempotency_key`, `timestamp_confirmation`,
-`statut_reglement`. - Statuts : `CONFIRMED`, `FAILED`, `CANCELLED`. -
-Liée à l'évaluation, au partenaire et à la transaction ; met à jour les
-réservations sans réévaluer. - Gérer doublons, confirmations
-inconnues/tardives/contradictoires sans écrasement silencieux.
-**Réponse :** `evaluation_id`, `transaction_id`, `idempotency_key`,
-décision, score, `motif`/`motif_code`, message utilisateur neutre,
-statut/TTL réservation, règles déclenchées et alertes. - Ne pas exposer
-les détails internes sensibles sans nécessité. - `APPROVED` signifie que
-le moteur ne s'oppose pas à l'exécution ; il n'exécute pas le
-paiement. - `REVIEW` n'est jamais une autorisation implicite.
-## 10. Erreurs et sécurité
-  HTTP        Signification
-  ----------- -------------------------------------------------------
-  200         Évaluation effectuée, quelle que soit la décision AML
-  400         Requête mal formée
-  401 / 403   Authentification / autorisation
-  409         Conflit d'idempotence
-  422         Données métier invalides
-  500 / 503   Erreur interne / moteur indisponible
--   Politique fail-closed : timeout, panne ou erreur technique ne valent
-    jamais `APPROVED`; le partenaire ne règle pas sans réponse AML
-    valide.
--   Sécuriser les API M2M, valider les entrées et protéger les données
-    sensibles.
--   Journaliser décisions, versions de règles, événements et transitions
-    ; ne jamais journaliser les secrets.
-## 11. Tests
--   Jest : tests unitaires règles, conditions, score, décisions et
-    transitions.
--   Intégration : NestJS, TypeORM et PostgreSQL.
--   Postman : scénarios API M2M, erreurs et confirmations.
--   Docker : environnement reproductible.
--   Tester : absence de règle ; `WARN`/`REVIEW`/`BLOCK` ; priorités ;
-    idempotence et conflit 409 ; réservations ;
-    confirmation/échec/annulation/expiration ; indisponibilité ;
-    concurrence et absence de double libération.
--   Une erreur technique ne doit jamais être convertie en approbation.
+> Source de vérité : le mémoire de soutenance, *Mise en place d'un module AML pour une fintech — cas d'InTouch*, extrait dans `docs/` : `specification.md`, `modele.md` (RG, dictionnaire, MLD, MPD), `api.md` (routes, annexes = contrat JSON exact), `recette.md`.
+> Tout autre document (ancien cahier des charges, anciennes versions de ce fichier) est obsolète.
+> Le code doit **prouver le mémoire** : chaque comportement décrit ici doit pouvoir être démontré devant le jury.
+> Statuts : **[validé]** = écrit dans le mémoire · **[proposé]** = choix d'implémentation à confirmer · **[à confirmer]** = question ouverte, ne pas inventer.
 
-## 12. Consignes aux agents IA
--   Lire ce fichier avant toute tâche sur le projet.
--   Respecter le périmètre V1 et les décisions validées.
--   Ne pas réintroduire Redis, microservices ou fonctions hors périmètre
-    sans demande explicite.
--   Ne pas multiplier entités, abstractions ou dépendances « au cas où
-    ».
--   Ne pas modifier contrats API ou règles métier sans expliciter
-    l'impact.
--   Ne pas confondre décision AML et statut opérationnel du paiement.
--   Ne pas inventer l'organisation interne, les procédures ou les
-    contraintes réglementaires propres à InTouch.
--   Distinguer **validé**, **proposé** et **à confirmer**.
--   Avant toute migration, examiner le schéma existant et les données
-    concernées.
--   Ajouter des tests ciblés à chaque changement métier.
--   Privilégier une solution simple, testable, transactionnelle et
-    maintenable.
--   Si une ambiguïté métier bloque l'implémentation, poser une question
-    précise au lieu d'inventer.
+## 1. Contexte et objectif [validé]
+- Projet académique (licence pro, PIGIER) réalisé lors d'un stage au Groupe InTouch.
+- Module AML **indépendant, appelé par API** avant chaque transaction : il rend un verdict motivé, la plateforme garde la maîtrise de l'exécution.
+- Le module n'exécute jamais le paiement.
+- Objectif de performance : réponse en moins d'une seconde en charge normale.
+
+## 2. Périmètre V1 [validé]
+**Inclus** : évaluation avant exécution, contrôle des parties en liste noire, règles AML par pays, score et signalement, alertes, inscription automatique en liste noire, cumuls avec réservation / confirmation / libération / expiration, simulation, administration des accumulateurs, liste noire avec levée en double validation, consultation des alertes et des transactions signalées, journalisation.
+
+**Exclus** : exécution du paiement, KYC, gestion de dossiers et investigation, tableaux de bord, contrôle après exécution (règles `APRÈS` : modélisées mais non appliquées en V1), déclarations CENTIF-CI, seuil de solde (le solde n'entre pas dans les règles en V1).
+
+## 3. Stack [validé]
+| Domaine | Choix |
+|---|---|
+| Langage / framework | TypeScript / NestJS (un module par domaine) |
+| Base / ORM | PostgreSQL 16 / **Prisma** (`schema.prisma` = traduction directe du MLD) |
+| Documentation API | Swagger (OpenAPI), publiée sur `/docs` |
+| Tests | Vitest (projet en ESM) : unitaires + recette e2e des 16 scénarios |
+| Conteneur / CI | Docker (conteneur sans droits admin) / GitHub Actions |
+| Paquets | npm |
+
+Interdits sans demande explicite : Redis, file de messages, microservices, autre ORM, nouvelle dépendance « au cas où ».
+
+## 4. Architecture [validé]
+- Monolithe modulaire NestJS ; PostgreSQL est la seule source de vérité.
+- Modules alignés sur les opérations du MCT : évaluations, confirmations, accumulations, règles, liste noire, alertes, référentiel (pays, services, partenaires, agences), journal.
+- Conserver la structure et les conventions déjà présentes dans le dépôt.
+
+## 5. Modèle de données [validé]
+Neuf tables d'entités : `PAYS`, `SERVICE`, `PARTENAIRE_RESEAU`, `AGENCE`, `TRANSACTION`, `REGLE_AML`, `ACCUMULATION`, `ALERTE`, `LISTE_NOIRE`.
+Sept tables d'association : `IMPLIQUER`, `ALIMENTER`, `EVALUER`, `CONCERNER`, `ENCADRER`, `VISER`, `COMPARER`.
+- Pas d'`ACTEUR_SURVEILLE`, `GUICHET`, `GUICHETIER`, `CLIENT`, `GROUPE_RESEAU` ni `BLOCAGE` (fusionné dans `ALERTE`).
+- Le pays porte la devise des seuils (RG 29, RG 37). Une transaction déclarée dans une autre devise est refusée sans être enregistrée.
+- Services : `PAYIN` (paiement marchand, cashout) et `PAYOUT` (cashin).
+- Les colonnes suivent le MLD de `docs/modele.md` (ex. `code_Reg`, `cible_Reg`, `seuilSig_Reg`, `tranche_Acc`, `etat_Res`, `valMes_Eval`…). Ajouter une colonne reste possible si un besoin validé l'exige ; ajouter une table, non.
+- Identité en liste noire : `nom_LN`, `pren_LN`, `dateLieuN_LN` (date et lieu de naissance), `numPiece_LN`.
+- **[validé]** Colonnes ajoutées au MLD dans `TRANSACTION` : `cleIdem_Trans` (unique), `empreinte_Trans` (SHA-256 du contenu), `dateEval_Trans` (heure serveur UTC), `reponse_Trans` (réponse 200 figée, détail complet des mesures). `ident_Trans` en `text`.
+- **[validé]** `EVALUER` garde une ligne par règle : la mesure la plus consommée ; le détail complet est dans `reponse_Trans`.
+- **[validé]** `score_Trans` sans borne haute (l'annexe 2 fait foi, score 150) ; le « 0 à 100 » du dictionnaire est caduc.
+- **[validé]** `statTrait_Al` : `NOUVELLE`, `EN_COURS`, `TRAITEE`, `CLASSEE`.
+- **[validé]** `serie_Acc` est conservée mais n'est **pas** source de vérité (voir §12, série de montants).
+- **[validé]** Téléphones normalisés en E.164 avec `libphonenumber-js` (numéro national lu dans le pays de la transaction) ; numéro invalide = 422.
+- **[proposé]** Modèles Prisma avec des noms lisibles, mappés sur les noms du MPD (`@@map` / `@map`), pour que la base corresponde aux figures du mémoire.
+- **[proposé]** Montants en entiers (`BigInt`, unité monétaire entière : XOF et GNF n'ont pas de subdivision). Jamais de flottant.
+
+## 6. Fonctionnement par niveau [validé]
+La transaction traverse les niveaux dans l'ordre. Dès qu'un niveau rejette ou bloque, les suivants ne s'exécutent pas, **sauf les alertes et la journalisation**.
+1. **Réception et vérification** : clé d'API, champs obligatoires, pays actif, devise du pays, cohérence nature / service, idempotence → 400, 401, 409, 422.
+2. **Contrôle des parties** : recherche en liste noire du téléphone, de l'agence et de l'identité (nom, prénom, date de naissance), des deux côtés, sur données normalisées → partie listée = BLOQUÉE.
+3. **Application des règles** : règles actives du pays, verrouillage des compteurs, mesures (montant unitaire, nombre, cumul par période, série de montants identiques, délai minimal) → taux de consommation par règle.
+4. **Décision** : une seule mesure violée suffit à bloquer (RG 39) → AUTORISÉE ou BLOQUÉE, score, signalement.
+5. **Alertes et journalisation** : une alerte par règle violée et par cible ; conséquence `BANNIR` = inscription automatique en liste noire ; journal de l'évaluation (mesures, seuils, motifs).
+6. **Après l'exécution** : `REUSSIE` confirme les cumuls réservés ; `ECHOUEE` ou `ANNULEE` les libère ; les réservations non confirmées expirent et sont libérées.
+7. **Administration** : consultation des cumuls, réinitialisation tracée, liste noire, suivi des alertes.
+
+## 7. Règles, score et verdict [validé]
+- Règle = pays + périmètre (`PAYIN` / `PAYOUT` / `TOUS`) + période (`HEURE` / `JOUR` / `SEMAINE` / `MOIS`) + cible comptée (`TÉLÉPHONE` / `AGENCE` / `PARTENAIRE`) + plafonds (`nbMax`, `cumMax`, `montMax`, `serie`, `delai`) + conséquence (`BLOQUER` / `BANNIR`) + seuil de signalement.
+- Famille : `RÉGLEMENTAIRE` ou `INTERNE`. Le périmètre doit être compatible avec les services concernés (RG 38).
+- Une mesure est **violée si la valeur mesurée est strictement supérieure au seuil** (5/5 = 100 % reste autorisé).
+- Taux d'une mesure = valeur mesurée (transaction courante incluse) / seuil × 100. Le délai minimal n'a pas de taux (`null`, annexe 3).
+- **Score = taux le plus élevé, non plafonné** : ≤ 100 si autorisée, **au moins 100 si bloquée** (annexe 2 : score 150). Aucune mesure chiffrée = score 0.
+- Champ `niveau` de la réponse : `FAIBLE` … `DEPASSE` (annexes 2 et 3).
+- Verdict : **AUTORISÉE** ou **BLOQUÉE**. Une transaction autorisée qui atteint le seuil de signalement d'une règle est **signalée**.
+- Réponse 200 : format exact des annexes 2 et 3 (`verdict` `AUTORISEE`/`BLOQUEE`, `score`, `niveau`, `signalee`, `statutOperationnel`, `motifs`, `controles`, `alertes`, `cumuls`).
+- Les règles sont paramétrables sans modifier le code.
+
+## 8. Cumuls et concurrence [validé]
+- Réservation provisoire des cumuls à l'évaluation autorisée ; confirmation ou libération selon le compte rendu ; libération des réservations expirées (`POST /aml/v1/reservations/expirer`, tâche planifiée).
+- **Aucun dépassement de plafond par simultanéité** : les compteurs d'une même cible sont verrouillés et traités l'un après l'autre. Preuve : scénario 12 (25 retraits simultanés → exactement 5 autorisés).
+- Exigences d'implémentation :
+  - créer la ligne de compteur si elle manque (`INSERT … ON CONFLICT DO NOTHING`), puis `SELECT … FOR UPDATE` : on ne verrouille pas une ligne qui n'existe pas ;
+  - verrouiller plusieurs compteurs toujours dans le même ordre (tri par identifiant), sinon interblocages ;
+  - verrouillage via `prisma.$transaction` avec SQL brut : l'API haut niveau de Prisma ne pose pas de verrou de ligne ;
+  - aucune double libération ni double confirmation (transition de statut conditionnelle, sinon 409).
+
+## 9. API [validé]
+| Méthode | Route | Rôle |
+|---|---|---|
+| POST | `/aml/v1/evaluations` | Verdict, score, motifs, réservation provisoire |
+| POST | `/aml/v1/evaluations/simulation` | Même contrôle, rien n'est enregistré |
+| POST | `/aml/v1/evaluations/{reference}/confirm` | `REUSSIE` confirme, `ECHOUEE` / `ANNULEE` libèrent |
+| GET | `/aml/v1/transactions/{reference}` | Rejouer la réponse d'une évaluation |
+| POST | `/aml/v1/reservations/expirer` | Libérer les réservations jamais confirmées |
+| GET / POST | `/aml/v1/liste-noire` | Lister / inscrire manuellement |
+| POST | `/aml/v1/liste-noire/{numero}/levee/demande` | Levée, étape 1 (demandeur) |
+| POST | `/aml/v1/liste-noire/{numero}/levee/validation` | Levée, étape 2 (validateur ≠ demandeur) |
+| GET | `/aml/v1/alertes` | Alertes (filtres statut, agence) |
+| GET | `/aml/v1/accumulations/cumuls` | Cumuls heure / jour / semaine / mois et reste avant plafond |
+| POST | `/aml/v1/accumulations/reinitialisation` | Réinitialiser (motif obligatoire, auteur tracé) |
+| GET | `/aml/v1/pays` | Pays actifs et devise |
+| GET | `/aml/v1/transactions-signalees` | Transactions autorisées proches des plafonds |
+
+- Authentification : en-tête `x-api-key`, HTTPS, secrets fournis par l'environnement, jamais dans le code ni dans les logs.
+- Requête d'évaluation : champs de l'annexe 1 (`reference`, `cleIdempotence`, `serviceCode`, `paysCode`, `natureOperation`, `montant`, `dateHeure`, numéros et agences d'origine / destination, identité déclarée).
+- Confirmation : corps `{ "statut": "REUSSIE" | "ECHOUEE" | "ANNULEE" }` (annexe 4). Même statut rejoué = même réponse ; statut contradictoire ou transaction BLOQUEE = 409.
+- Idempotence : même clé + même contenu = même réponse ; même clé + contenu différent = 409 ; deux requêtes simultanées avec la même clé : une seule évalue, l'autre rejoue ou reçoit 409.
+
+## 10. Codes de réponse et sûreté [validé]
+| Code | Signification |
+|---|---|
+| 200 | Évaluation rendue (autorisée **ou** bloquée : le verdict est dans le corps) |
+| 400 | Requête mal formée |
+| 401 | Clé d'API absente ou invalide |
+| 409 | Conflit d'idempotence ou de statut |
+| 422 | Donnée métier invalide (pays inactif, devise incohérente, nature incompatible, agence inconnue) |
+| 500 / 503 | Erreur interne ou base indisponible, **sans verdict** |
+
+**Fail-closed** : une erreur, une panne ou un timeout ne produit jamais d'autorisation implicite.
+
+## 11. Recette : définition de « terminé » [validé]
+Une fonctionnalité est terminée quand son scénario passe dans la recette automatisée (rejouée par GitHub Actions à chaque push).
+
+| N° | Scénario | Attendu |
+|---|---|---|
+| 1 | Paiement marchand de 15 000 F | Autorisée, score 10 |
+| 2 | Cumul à 90 % du plafond journalier | Autorisée et signalée, score 90 |
+| 3 | Plafond journalier dépassé (510 000 / 500 000 F) | Bloquée, motif et alerte |
+| 4 | PAYOUT au-dessus du maximum (400 000 / 300 000 F) | Bloquée |
+| 5 | Règle d'interdiction (2 500 000 F) | Bloquée, numéro et identité en liste noire |
+| 6 | Fractionnement en agence (6 retraits de 10 000 F) | 6e retrait bloqué |
+| 7 | Idempotence | Même réponse ; 409 si contenu différent |
+| 8 | Exécution échouée | Réservation libérée, cumul ramené à 0 |
+| 9 | Délai minimal (5 s < 10 s) | Bloquée |
+| 10 | Levée de liste noire en double validation | Refus au demandeur, levée par un second validateur |
+| 11 | Sécurité | 401 sans clé, 422 si nature incohérente |
+| 12 | Concurrence : 25 retraits simultanés | Exactement 5 autorisés |
+| 13 | Pays et devise (GNF / XOF) | 422 si devise incohérente ; plafonds propres à chaque pays |
+| 14 | API de cumuls | Cumul, maximum et reste exacts |
+| 15 | Simulation | Verdict rendu, cumuls inchangés |
+| 16 | Réinitialisation des accumulateurs | Refus sans motif ou sans confirmation ; remise à zéro tracée |
+
+La recette remet les données transactionnelles à zéro avant de s'exécuter. Le **seed** (référentiel et règles) doit produire exactement les chiffres ci-dessus.
+
+## 12. Arbitrages d'implémentation
+**[validé — mémoire]**
+- Multi-pays : règles, compteurs et devise par pays (RG 27 à 37, scénario 13). L'hypothèse « un seul réseau CI » de l'ancien cahier est caduque.
+- Agence ou partenaire inconnu ou inactif : 422. Pas de 403.
+- Journal sans table supplémentaire : évaluation = `TRANSACTION` + `EVALUER` (mesure, seuil, taux, résultat) ; réservations = `ALIMENTER.etat_Res` ; réinitialisation = colonnes `dateReinit_Acc`, `auteurReinit_Acc`, `motifReinit_Acc` (dernière réinitialisation par compteur) ; liste noire = `orig_LN`, `stat_LN`, `valLev_LN`. Conservation longue durée : hors V1.
+- Interface /admin et routes du service conformité : clé d'API **et nom de l'utilisateur**, enregistré comme auteur.
+
+**[proposé]**
+- Cible `TÉLÉPHONE` : chaque numéro présent (origine et destination) a ses propres compteurs. Bannissement : la cible qui a violé la règle `BANNIR`, plus l'identité déclarée si elle est fournie.
+- Délai minimal : calculé depuis la dernière transaction autorisée et non libérée du même numéro dans `TRANSACTION` (toutes tranches confondues), sous le verrou des compteurs de ce numéro.
+- **[validé]** Série de montants identiques : calculée depuis `TRANSACTION` (transactions non libérées, même cible, même tranche, même montant), sous le verrou des compteurs de la cible, comme le délai. `serie_Acc` n'est pas une source de vérité.
+- Heure de référence des tranches : heure du serveur en UTC (la Côte d'Ivoire et la Guinée sont en UTC+0) ; `dateHeure` du client est enregistrée mais ne choisit pas la tranche. Horloge injectable pour les tests.
+- Verrouillage : tri par clé naturelle (`typeCib`, `valCib`, `perim`, `period`, `tranche`) pour l'insertion comme pour le `FOR UPDATE` ; pool, `maxWait` et `timeout` Prisma réglés explicitement pour le scénario 12 ; seuls les compteurs des règles applicables sont verrouillés.
+- Alerte sur partie en liste noire : RG 22 impose une règle, donc une règle technique `R_LISTE_NOIRE` (famille INTERNE) dans le seed. La cible figure dans `motif_Al` (annexe 2).
+- Levée en deux étapes : étape 1 → `stat_LN` = `LEVEE_DEMANDEE`, `valLev_LN` = demandeur ; étape 2 refusée si validateur = demandeur, sinon `stat_LN` = `LEVEE` et `valLev_LN` = « demandeur / validateur ».
+- Réinitialisation (scénario 16) : corps `{ portee, motif, confirmer }` ; sans `confirmer: true`, la route renvoie seulement l'aperçu avant / après ; sans motif, 422.
+- Confirmation `REUSSIE` après expiration et libération : 200, le montant est recompté dans les cumuls sans nouvelle évaluation, et l'écart est journalisé.
+- `niveau` : `FAIBLE` (< 50), `ELEVE` (50 à 100), `DEPASSE` (> 100).
+
+**[à confirmer]**
+- Règles du seed qui produisent « score 10 » (scénario 1), « 6e retrait bloqué » (scénario 6) et « exactement 5 sur 25 » (scénario 12) : voir `docs/recette.md`.
+
+## 13. Consignes aux agents IA
+- Lire ce fichier avant toute tâche ; en cas d'écart entre ce fichier et le code, le signaler au lieu de choisir.
+- Ne jamais modifier le contrat d'API, le modèle ou une règle de gestion sans expliciter l'impact sur le mémoire.
+- Distinguer **validé**, **proposé** et **à confirmer** ; ne rien inventer sur l'organisation ou la réglementation d'InTouch.
+- Avant toute migration, examiner le schéma existant et les données concernées.
+- Tout changement métier s'accompagne d'un test ciblé ; ne jamais affaiblir un test pour le faire passer.
+- Une erreur technique ne doit jamais devenir une autorisation.
+- Solution la plus simple, testable et transactionnelle ; pas d'abstraction anticipée.
+- Si une ambiguïté métier bloque, poser une question précise.
