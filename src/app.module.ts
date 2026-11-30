@@ -6,6 +6,7 @@ import { AccumulationsModule } from './accumulations/accumulations.module.js';
 import { ApiKeyGuard } from './auth/api-key.guard.js';
 import { HorlogeModule } from './common/horloge.js';
 import { validerEnv } from './config/env.js';
+import { ConfirmationsModule } from './confirmations/confirmations.module.js';
 import { EvaluationsModule } from './evaluations/evaluations.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { ReferentielModule } from './referentiel/referentiel.module.js';
@@ -20,6 +21,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     ReferentielModule,
     AccumulationsModule,
     EvaluationsModule,
+    ConfirmationsModule,
   ],
   providers: [
     // useExisting : le guard reste remplaçable dans les tests (overrideProvider).

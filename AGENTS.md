@@ -204,6 +204,11 @@ La recette remet les données transactionnelles à zéro avant de s'exécuter. L
 - [validé] Partenaire de la transaction = partenaire de l'agence d'origine, sinon de l'agence de destination (si les deux agences ont des partenaires différents, celui de l'origine porte la transaction) ; un `partenaireCode` fourni doit être celui-là, sinon 422. Le partenaire de chaque agence présente doit être actif (422).
 - Latence : mesures de référence dans `docs/performance.md` (`bench/lancer.sh`, hors CI : application compilée dans Docker, client k6 dans un autre processus). 10 req/s × 60 s : p50 ≈ 66 ms, p99 225-400 ms, max < 0,75 s ; scénario 12 : dernière réponse ≈ 0,55-0,63 s (sérialisation voulue). Les tests ne portent pas de seuil de latence en charge.
 
+**Module 5 — confirmation** (`src/confirmations/`)
+- Protocole des conditions d'usage : `UPDATE … WHERE statOp = 'EN_ATTENTE' AND verdict = 'AUTORISEE'` sur TRANSACTION d'abord, puis `confirmer` / `liberer`, dans la même transaction SQL. Ordre des verrous : ligne de TRANSACTION puis compteurs (aucun autre chemin ne verrouille une TRANSACTION existante après des compteurs).
+- [proposé] Réponse 200 `{ reference, statutOperationnel, reservations: CONFIRMEE | LIBEREE }`, dérivée de l'état final : le rejeu du même statut rend la même réponse. Référence inconnue (ou référence de simulation, jamais enregistrée) = 404 ; statut absent ou inconnu = 400.
+- ECHOUEE / ANNULEE après expiration : 200, rien à libérer ; une transaction ECHOUEE ou ANNULEE n'est jamais recomptée (REUSSIE ensuite = 409).
+
 **[validé — arbitrages du 30/11/2026, suite]**
 - `RESERVATION_TTL_SECONDES` = **900 s** (15 min), variable d'environnement globale. Justification : en AML, surcompter vaut mieux que sous-compter ; une réservation garde le montant dans les cumuls pendant toute la durée raisonnable d'une exécution, et une confirmation tardive est de toute façon recomptée.
 - Série de montants : une transaction BLOQUEE n'a pas de réservation et **ne compte pas** dans la série (« non libérées » = réservations PROVISOIRE ou CONFIRMEE). V2 : compter les tentatives bloquées.
