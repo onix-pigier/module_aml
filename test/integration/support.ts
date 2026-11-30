@@ -12,6 +12,7 @@ export async function creerTransaction(
     serviceCode?: string;
     verdict?: 'AUTORISEE' | 'BLOQUEE';
     dateEvaluation: Date;
+    paysCode?: string;
   },
 ): Promise<void> {
   await tx.transaction.create({
@@ -25,7 +26,7 @@ export async function creerTransaction(
       verdict: champs.verdict ?? 'AUTORISEE',
       score: 0,
       serviceCode: champs.serviceCode ?? 'MTN_CASHOUT',
-      paysCode: 'CI',
+      paysCode: champs.paysCode ?? 'CI',
       cleIdempotence: reference,
       empreinte: '0'.repeat(64),
       dateEvaluation: champs.dateEvaluation,
@@ -38,10 +39,46 @@ export const typeDe = (serviceCode: string): TypeService => (serviceCode.include
 
 import type { PrismaService } from '../../src/prisma/prisma.service.js';
 
+/** Bloqueur : tient le verrou des compteurs d'une cible jusqu'à `relacher()`. */
+async function bloquer(prisma: PrismaService, valeurCible: string) {
+  let relacher!: () => void;
+  const relache = new Promise<void>((ok) => (relacher = ok));
+  let pret!: (pid: number) => void;
+  const pid = new Promise<number>((ok) => (pret = ok));
+  const fin = prisma.enTransaction(async (tx) => {
+    const [{ moi }] = await tx.$queryRaw<{ moi: number }[]>`SELECT pg_backend_pid() AS moi`;
+    await tx.$queryRaw`SELECT 1 FROM accumulation WHERE "valCib_Acc" = ${valeurCible} FOR UPDATE`;
+    pret(moi);
+    await relache;
+  });
+  return { pid: await pid, relacher: async () => { relacher(); await fin; } };
+}
+
+/**
+ * Attend que `n` sessions soient bloquées, directement ou en file derrière une autre, par la
+ * session `pidBloqueur` (pg_blocking_pids, récursif). Seules ces sessions comptent : une session
+ * étrangère en attente de verrou sur la base ne fait pas passer la barrière.
+ */
+async function attendreBloquees(prisma: PrismaService, pidBloqueur: number, n: number): Promise<void> {
+  const limite = Date.now() + 2000; // < DB_LOCK_TIMEOUT_MS (3 s)
+  for (;;) {
+    const [{ bloquees }] = await prisma.$queryRaw<{ bloquees: bigint }[]>`
+      WITH RECURSIVE chaine(pid) AS (
+        SELECT a.pid FROM pg_stat_activity a WHERE ${pidBloqueur}::int = ANY(pg_blocking_pids(a.pid))
+        UNION
+        SELECT a.pid FROM pg_stat_activity a JOIN chaine c ON c.pid = ANY(pg_blocking_pids(a.pid))
+      )
+      SELECT count(*) AS bloquees FROM chaine`;
+    if (Number(bloquees) >= n) return;
+    if (Date.now() > limite) throw new Error(`barrière : ${bloquees} sessions bloquées sur ${n} attendues`);
+    await new Promise((ok) => setTimeout(ok, 10));
+  }
+}
+
 /**
  * Ouvre une fenêtre de course déterministe : une transaction tient le verrou des compteurs d'une
- * cible pendant que `operations` démarrent. On attend que `attendues` sessions soient bloquées sur
- * un verrou (donc qu'elles aient lu l'état AVANT toute validation), puis on relâche.
+ * cible pendant que `operations` démarrent. On attend que `attendues` sessions soient bloquées
+ * derrière elle (donc qu'elles aient lu l'état AVANT toute validation), puis on relâche.
  * Sans cette barrière, des opérations très courtes s'exécutent de fait l'une après l'autre et le
  * test ne prouve rien.
  */
@@ -51,33 +88,34 @@ export async function sousVerrouTenu<T>(
   attendues: number,
   operations: () => Promise<T>[],
 ): Promise<PromiseSettledResult<T>[]> {
-  let relacher!: () => void;
-  const relache = new Promise<void>((ok) => (relacher = ok));
-  let signalerVerrouPris!: () => void;
-  const verrouPris = new Promise<void>((ok) => (signalerVerrouPris = ok));
-
-  const bloqueur = prisma.enTransaction(async (tx) => {
-    await tx.$queryRaw`SELECT 1 FROM accumulation WHERE "valCib_Acc" = ${valeurCible} FOR UPDATE`;
-    signalerVerrouPris();
-    await relache;
-  });
-  await verrouPris;
-
+  const bloqueur = await bloquer(prisma, valeurCible);
   const enCours = Promise.allSettled(operations());
-  const limite = Date.now() + 2000; // < DB_LOCK_TIMEOUT_MS (3 s)
-  for (;;) {
-    const [{ n }] = await prisma.$queryRaw<{ n: bigint }[]>`
-      SELECT count(*) AS n FROM pg_stat_activity
-      WHERE datname = current_database() AND wait_event_type = 'Lock' AND state = 'active'`;
-    if (Number(n) >= attendues) break;
-    if (Date.now() > limite) {
-      relacher();
-      await bloqueur;
-      throw new Error(`barrière : ${n} sessions bloquées sur ${attendues} attendues`);
-    }
-    await new Promise((ok) => setTimeout(ok, 10));
+  try {
+    await attendreBloquees(prisma, bloqueur.pid, attendues);
+  } finally {
+    await bloqueur.relacher();
   }
-  relacher();
-  await bloqueur;
   return enCours;
+}
+
+/**
+ * Comme `sousVerrouTenu`, mais impose l'ordre de passage : chaque opération est lancée seulement
+ * quand la précédente est bloquée ; à la libération, la file des verrous les sert dans cet ordre.
+ */
+export async function sousVerrouTenuDansLOrdre<T>(
+  prisma: PrismaService,
+  valeurCible: string,
+  operations: (() => Promise<T>)[],
+): Promise<PromiseSettledResult<T>[]> {
+  const bloqueur = await bloquer(prisma, valeurCible);
+  const lancees: Promise<T>[] = [];
+  try {
+    for (const [i, operation] of operations.entries()) {
+      lancees.push(operation());
+      await attendreBloquees(prisma, bloqueur.pid, i + 1);
+    }
+  } finally {
+    await bloqueur.relacher();
+  }
+  return Promise.allSettled(lancees);
 }

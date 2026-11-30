@@ -1,7 +1,7 @@
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient, type Prisma } from '../generated/prisma/client.js';
+import { Prisma, PrismaClient } from '../generated/prisma/client.js';
 import type { Env } from '../config/env.js';
 
 /** Client transactionnel passé aux traitements qui verrouillent des compteurs. */
@@ -36,18 +36,21 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
   }
 
   /**
-   * Transaction interactive aux délais explicites, avec `lock_timeout` local : une attente de
-   * verrou trop longue lève une erreur au lieu de bloquer la requête (fail-closed).
-   * Isolation READ COMMITTED : chaque instruction lue après un `FOR UPDATE` voit les écritures
-   * validées par les transactions qui tenaient le verrou.
+   * Transaction interactive aux délais explicites, avec `lock_timeout` et `statement_timeout`
+   * locaux : une attente de verrou ou une instruction trop longue lève une erreur au lieu de
+   * garder les verrous (fail-closed).
+   * Isolation READ COMMITTED imposée (indépendante du réglage de la base) : chaque instruction
+   * lue après un verrou voit les écritures validées par les transactions qui le tenaient.
    */
   enTransaction<T>(traitement: (tx: Tx) => Promise<T>): Promise<T> {
     return this.$transaction(
       async (tx) => {
+        // Valeurs entières validées au démarrage (env.ts) : pas d'injection possible.
         await tx.$executeRawUnsafe(`SET LOCAL lock_timeout = '${this.lockTimeoutMs}ms'`);
+        await tx.$executeRawUnsafe(`SET LOCAL statement_timeout = '${this.timeout}ms'`);
         return traitement(tx);
       },
-      { maxWait: this.maxWait, timeout: this.timeout },
+      { maxWait: this.maxWait, timeout: this.timeout, isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
     );
   }
 }
