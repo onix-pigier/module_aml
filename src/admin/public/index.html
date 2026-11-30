@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Module AML — Administration des accumulateurs</title>
+  <link rel="stylesheet" href="/admin/admin.css">
+  <script type="module" src="/admin/admin.js"></script>
+</head>
+<body>
+  <header class="entete">
+    <div class="entete__titre">
+      <span class="entete__marque">AML</span>
+      <h1>Administration des accumulateurs</h1>
+    </div>
+    <p class="entete__public">Service conformité</p>
+  </header>
+
+  <main>
+    <section class="carte" aria-labelledby="titre-identification">
+      <h2 id="titre-identification">Identification</h2>
+      <p class="aide">La clé d'API et votre nom accompagnent chaque appel. Votre nom est enregistré comme auteur des réinitialisations. Rien n'est conservé par le navigateur.</p>
+      <form id="identification" class="grille grille--2" autocomplete="off">
+        <label>Clé d'API
+          <input id="cle" type="password" required spellcheck="false">
+        </label>
+        <label>Nom de l'utilisateur
+          <input id="utilisateur" type="text" required maxlength="50" spellcheck="false">
+        </label>
+      </form>
+    </section>
+
+    <section class="carte" aria-labelledby="titre-cible">
+      <h2 id="titre-cible">Cible</h2>
+      <form id="formulaire-cible" class="grille grille--4" autocomplete="off">
+        <label>Pays
+          <select id="pays" required>
+            <option value="">— saisir la clé d'API —</option>
+          </select>
+        </label>
+        <label>Type de cible
+          <select id="type-cible" required>
+            <option value="TELEPHONE">Téléphone</option>
+            <option value="AGENCE">Agence</option>
+            <option value="PARTENAIRE">Partenaire</option>
+          </select>
+        </label>
+        <label>Valeur
+          <input id="valeur-cible" type="text" required maxlength="30" placeholder="0505998877, AG_TOTAL_01…" spellcheck="false">
+        </label>
+        <div class="actions">
+          <button type="submit" class="bouton">Consulter les cumuls</button>
+        </div>
+      </form>
+    </section>
+
+    <p id="message" class="message" role="status" aria-live="polite" hidden></p>
+
+    <section id="cumuls" class="carte" aria-labelledby="titre-cumuls" hidden>
+      <h2 id="titre-cumuls">Cumuls en cours <span id="cumuls-cible" class="discret"></span></h2>
+      <h3>Par période</h3>
+      <div class="defilement">
+        <table id="table-periodes">
+          <thead>
+            <tr><th scope="col">Période</th><th scope="col">Tranche</th><th scope="col" class="nombre">PAYIN</th><th scope="col" class="nombre">PAYOUT</th><th scope="col" class="nombre">TOUS</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="aide">Nombre de transactions · montant cumulé. Les réservations provisoires sont comptées.</p>
+      <h3>Par règle</h3>
+      <div class="defilement">
+        <table id="table-regles">
+          <thead>
+            <tr><th scope="col">Règle</th><th scope="col">Période</th><th scope="col" class="nombre">Cumul</th><th scope="col" class="nombre">Maximum</th><th scope="col" class="nombre">Reste</th><th scope="col">Consommation</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="carte carte--alerte" aria-labelledby="titre-reinit">
+      <h2 id="titre-reinit">Réinitialisation</h2>
+      <p class="aide">La réinitialisation lève un plafond : elle est réservée aux erreurs avérées. Le confirmé est remis à zéro ; les transactions encore en réservation provisoire restent comptées.</p>
+      <form id="formulaire-reinit" class="grille grille--2" autocomplete="off">
+        <label>Période
+          <select id="periode">
+            <option value="">Toutes (heure, jour, semaine, mois en cours)</option>
+            <option value="HEURE">Heure en cours</option>
+            <option value="JOUR">Jour en cours</option>
+            <option value="SEMAINE">Semaine en cours</option>
+            <option value="MOIS">Mois en cours</option>
+          </select>
+        </label>
+        <label class="grille__large">Motif (obligatoire)
+          <textarea id="motif" rows="2" maxlength="255" required></textarea>
+        </label>
+        <div class="actions grille__large">
+          <button type="submit" class="bouton bouton--secondaire">Voir l'aperçu</button>
+          <button type="button" id="confirmer" class="bouton bouton--danger" disabled>Confirmer la réinitialisation</button>
+        </div>
+      </form>
+      <div id="resultat-reinit" hidden>
+        <h3 id="titre-resultat"></h3>
+        <div class="defilement">
+          <table id="table-reinit">
+            <thead>
+              <tr><th scope="col">Période</th><th scope="col">Tranche</th><th scope="col">Périmètre</th><th scope="col" class="nombre">Avant</th><th scope="col" class="nombre">Après</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,20 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: aml-pg16
+    environment:
+      POSTGRES_DB: aml
+      POSTGRES_USER: aml
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aml_dev}
+    ports:
+      - "127.0.0.1:5436:5432"
+    volumes:
+      - aml-pg16-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aml -d aml"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  aml-pg16-data:

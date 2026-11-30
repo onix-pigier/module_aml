@@ -1,0 +1,102 @@
+:root {
+  --fond: #f4f5f7;
+  --carte: #ffffff;
+  --texte: #1c2330;
+  --discret: #5d6878;
+  --bord: #d9dde4;
+  --accent: #1f5f8b;
+  --accent-fonce: #164867;
+  --danger: #a3262a;
+  --danger-fond: #fbeeee;
+  --succes: #1f6b45;
+  --succes-fond: #e8f4ee;
+  --jauge: #e6e9ee;
+  --rayon: 6px;
+  color-scheme: light;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+* { box-sizing: border-box; }
+
+body { margin: 0; background: var(--fond); color: var(--texte); }
+
+.entete {
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  padding: 0.9rem 1.5rem; background: var(--texte); color: #fff;
+}
+.entete__titre { display: flex; align-items: center; gap: 0.75rem; }
+.entete__marque {
+  font-weight: 700; letter-spacing: 0.08em; font-size: 0.8rem;
+  padding: 0.2rem 0.45rem; border: 1px solid rgba(255, 255, 255, 0.6); border-radius: 4px;
+}
+.entete h1 { margin: 0; font-size: 1.1rem; font-weight: 600; }
+.entete__public { margin: 0; font-size: 0.85rem; opacity: 0.8; }
+
+main { max-width: 1040px; margin: 1.5rem auto; padding: 0 1rem; display: grid; gap: 1rem; }
+
+.carte {
+  background: var(--carte); border: 1px solid var(--bord); border-radius: var(--rayon);
+  padding: 1.1rem 1.25rem;
+}
+.carte--alerte { border-top: 3px solid var(--danger); }
+.carte h2 { margin: 0 0 0.4rem; font-size: 1.05rem; }
+.carte h3 { margin: 1.1rem 0 0.5rem; font-size: 0.9rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--discret); }
+
+.aide { margin: 0 0 0.8rem; color: var(--discret); font-size: 0.88rem; }
+.discret { color: var(--discret); font-weight: 400; font-size: 0.9rem; }
+
+.grille { display: grid; gap: 0.8rem 1rem; align-items: end; }
+.grille--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.grille--4 { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
+.grille__large { grid-column: 1 / -1; }
+
+label { display: grid; gap: 0.3rem; font-size: 0.85rem; font-weight: 600; }
+input, select, textarea {
+  font: inherit; font-weight: 400; color: inherit; width: 100%;
+  padding: 0.45rem 0.6rem; border: 1px solid var(--bord); border-radius: 4px; background: #fff;
+}
+textarea { resize: vertical; }
+input:focus-visible, select:focus-visible, textarea:focus-visible, .bouton:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 1px;
+}
+
+.actions { display: flex; gap: 0.6rem; flex-wrap: wrap; }
+.bouton {
+  font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap;
+  padding: 0.5rem 0.95rem; border-radius: 4px; border: 1px solid var(--accent);
+  background: var(--accent); color: #fff;
+}
+.bouton:hover:not(:disabled) { background: var(--accent-fonce); }
+.bouton--secondaire { background: #fff; color: var(--accent); }
+.bouton--secondaire:hover:not(:disabled) { background: #eef4f8; }
+.bouton--danger { background: var(--danger); border-color: var(--danger); }
+.bouton--danger:hover:not(:disabled) { background: #861e21; }
+.bouton:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.message { margin: 0; padding: 0.7rem 1rem; border-radius: var(--rayon); border: 1px solid; }
+.message--erreur { color: var(--danger); background: var(--danger-fond); border-color: #e9c3c4; }
+.message--succes { color: var(--succes); background: var(--succes-fond); border-color: #bfdccc; }
+.message--info { color: var(--texte); background: #eef4f8; border-color: #c9dbe7; }
+
+.defilement { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+th, td { padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--bord); text-align: left; vertical-align: middle; }
+thead th { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--discret); font-weight: 600; }
+.nombre { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.vide { color: var(--discret); text-align: center; }
+
+.jauge { display: flex; align-items: center; gap: 0.5rem; min-width: 150px; }
+.jauge__piste { flex: 1; height: 8px; background: var(--jauge); border-radius: 4px; overflow: hidden; }
+.jauge__valeur { height: 100%; background: var(--accent); }
+.jauge__valeur--haut { background: #b5741a; }
+.jauge__valeur--plein { background: var(--danger); }
+.jauge__texte { font-variant-numeric: tabular-nums; min-width: 3.2em; text-align: right; }
+
+.change { font-weight: 600; }
+
+@media (max-width: 720px) {
+  .grille--2, .grille--4 { grid-template-columns: 1fr; }
+  .entete { flex-direction: column; align-items: flex-start; }
+}
