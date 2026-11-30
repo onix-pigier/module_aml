@@ -17,7 +17,7 @@ export const inscriptionSchema = z.discriminatedUnion('typeCible', [
   }),
   z.object({ typeCible: z.literal('AGENCE'), agenceCode: z.string().trim().min(1).max(15), ...commun }),
   z.object({ typeCible: z.literal('IDENTITE'), ...identiteSchema.shape, ...commun }),
-]);
+]).meta({ examples: [{ typeCible: 'TELEPHONE', telephone: '0707123456', paysCode: 'CI', cause: 'Fraude avérée signalée par le partenaire' }] });
 export type Inscription = z.infer<typeof inscriptionSchema>;
 
 /** Numéro d'inscription (num_LN, 30 caractères au plus). */

@@ -1,0 +1,36 @@
+@import 'tailwindcss';
+
+/*
+ * Thème inspiré de l'identité InTouch (intouchgroup.net) : bleu #2e52c7, bleu clair #C5DBF8,
+ * Hanken Grotesk pour le texte, Raleway pour les titres ; fond clair, cartes blanches arrondies.
+ */
+@theme {
+  --font-sans: 'Hanken Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Raleway', 'Hanken Grotesk Variable', ui-sans-serif, sans-serif;
+
+  --color-marque-50: #f2f6fe;
+  --color-marque-100: #e3ecfc;
+  --color-marque-200: #c5dbf8;
+  --color-marque-300: #9dbdf2;
+  --color-marque-500: #4d65ff;
+  --color-marque-600: #3a5bd8;
+  --color-marque-700: #2e52c7;
+  --color-marque-800: #25429f;
+  --color-marque-900: #1b2f6e;
+  --color-encre: #0f1b3d;
+
+  --color-succes: #10b981;
+  --color-vigilance: #f59e0b;
+  --color-danger: #ef4444;
+}
+
+@layer base {
+  body {
+    @apply bg-marque-50 font-sans text-encre antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-display;
+  }
+}

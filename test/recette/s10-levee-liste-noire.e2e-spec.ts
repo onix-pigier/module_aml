@@ -37,6 +37,13 @@ describe('Scénario 10 — Levée de liste noire en double validation', () => {
     await conformite(r.app, 'agent.bob').post(`/aml/v1/liste-noire/${numero}/levee/validation`).expect(409);
   });
 
+  it('nom de plus de 23 caractères : levée refusée (422), valLev_LN reste dans les 50 caractères du MLD', async () => {
+    const long = 'a'.repeat(24);
+    await conformite(r.app, long).post(`/aml/v1/liste-noire/${numero}/levee/demande`).expect(422);
+    const ln = await r.prisma.listeNoire.findUniqueOrThrow({ where: { numero } });
+    expect(ln).toMatchObject({ statut: 'ACTIVE', validationLevee: null });
+  });
+
   it('étape 1 : demande de levée par agent.alice', async () => {
     const res = await conformite(r.app, 'agent.alice').post(`/aml/v1/liste-noire/${numero}/levee/demande`).expect(200);
     expect(res.body).toMatchObject({ numero, statut: 'LEVEE_DEMANDEE', validationLevee: 'agent.alice' });
@@ -61,5 +68,19 @@ describe('Scénario 10 — Levée de liste noire en double validation', () => {
 
   it('une levée déjà faite ne peut pas être revalidée : 409', async () => {
     await conformite(r.app, 'agent.carol').post(`/aml/v1/liste-noire/${numero}/levee/validation`).expect(409);
+  });
+
+  it('noms de 23 caractères aux deux étapes : « demandeur / validateur » = 49 caractères ; validateur de 24 = 422', async () => {
+    const autre = numeroCI();
+    const ins = await conformite(r.app, 'agent.alice')
+      .post('/aml/v1/liste-noire', { typeCible: 'TELEPHONE', telephone: autre.e164, cause: 'Recette — longueur valLev_LN' })
+      .expect(201);
+    const demandeur = 'd'.repeat(23);
+    const validateur = 'v'.repeat(23);
+    await conformite(r.app, demandeur).post(`/aml/v1/liste-noire/${ins.body.numero}/levee/demande`).expect(200);
+    await conformite(r.app, 'v'.repeat(24)).post(`/aml/v1/liste-noire/${ins.body.numero}/levee/validation`).expect(422);
+    const res = await conformite(r.app, validateur).post(`/aml/v1/liste-noire/${ins.body.numero}/levee/validation`).expect(200);
+    expect(res.body.validationLevee).toBe(`${demandeur} / ${validateur}`);
+    expect(res.body.validationLevee).toHaveLength(49);
   });
 });

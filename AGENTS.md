@@ -22,6 +22,7 @@
 | Langage / framework | TypeScript / NestJS (un module par domaine) |
 | Base / ORM | PostgreSQL 16 / **Prisma** (`schema.prisma` = traduction directe du MLD) |
 | Documentation API | Swagger (OpenAPI), publiée sur `/docs` |
+| Interface `/admin` | **[validé — demande du 30/11/2026]** Next.js 16 + Tailwind CSS 4 (`interface-admin/`), export statique servi par Nest à la même origine que l'API |
 | Tests | Vitest (projet en ESM) : unitaires + recette e2e des 16 scénarios |
 | Conteneur / CI | Docker (conteneur sans droits admin) / GitHub Actions |
 | Paquets | npm |
@@ -119,6 +120,8 @@ La transaction traverse les niveaux dans l'ordre. Dès qu'un niveau rejette ou b
 
 **Fail-closed** : une erreur, une panne ou un timeout ne produit jamais d'autorisation implicite.
 
+- **[validé — demande du 30/11/2026]** Erreurs inattendues : filtre global `FiltreErreurs` (`src/common/erreurs.filter.ts`, `APP_FILTER`). 503 si la base est indisponible ou saturée (codes Prisma P1001, P1002, P1008, P1017, P2024, P2028 ; SQLSTATE 55P03, 57014, 40001, 40P01, 53300, 57P01-03, 08xxx), sinon 500 ; corps `{ statusCode, message, erreur }` sans verdict, `erreur` = identifiant repris dans le journal avec la méthode, le chemin, la cause et la pile. Jamais de corps, de paramètres d'URL ni d'en-têtes dans le journal. Erreurs prévues (4xx) : réponse standard de Nest, non journalisées. Promesse rejetée non gérée ou exception non rattrapée : journalisée (`fatal`) puis arrêt du processus. Journal JSON si `NODE_ENV=production`. Tests : `erreurs.filter.spec.ts`, `test/erreurs.e2e-spec.ts`.
+
 ## 11. Recette : définition de « terminé » [validé]
 Une fonctionnalité est terminée quand son scénario passe dans la recette automatisée (rejouée par GitHub Actions à chaque push).
 
@@ -208,6 +211,18 @@ La recette remet les données transactionnelles à zéro avant de s'exécuter. L
 - Protocole des conditions d'usage : `UPDATE … WHERE statOp = 'EN_ATTENTE' AND verdict = 'AUTORISEE'` sur TRANSACTION d'abord, puis `confirmer` / `liberer`, dans la même transaction SQL. Ordre des verrous : ligne de TRANSACTION puis compteurs (aucun autre chemin ne verrouille une TRANSACTION existante après des compteurs).
 - [proposé] Réponse 200 `{ reference, statutOperationnel, reservations: CONFIRMEE | LIBEREE }`, dérivée de l'état final : le rejeu du même statut rend la même réponse. Référence inconnue (ou référence de simulation, jamais enregistrée) = 404 ; statut absent ou inconnu = 400.
 - ECHOUEE / ANNULEE après expiration : 200, rien à libérer ; une transaction ECHOUEE ou ANNULEE n'est jamais recomptée (REUSSIE ensuite = 409).
+
+**Documentation OpenAPI** (`src/documentation/openapi.ts`)
+- [validé] Swagger publié sur `/docs` (JSON : `/docs-json`) par `@nestjs/swagger`, depuis le code : corps et paramètres issus des schémas Zod, routes groupées par domaine, sécurité `x-api-key`, en-tête `x-utilisateur` sur les routes du service conformité, codes 200/201, 400, 401, 404, 409, 422, 500, 503. Page et document servis sans clé (aucune donnée). `/admin` exclu. Chaque corps de requête a un exemple (`.meta({ examples })` des schémas Zod), repris par Postman et Insomnia à l'import de `/docs-json` ; guide : `docs/tests-manuels.md`. Test : `test/documentation.e2e-spec.ts` (les 14 opérations de §9, ni plus ni moins ; exemples acceptés par l'API).
+
+**Module 6 — administration** (`src/liste-noire/`, `src/alertes/`, `src/accumulations/reinitialisation.*`, `src/admin/`)
+- [validé] Interface `/admin` (docs/api.md chap. V, figures 16 à 18) : application Next.js 16 + Tailwind CSS 4 dans `interface-admin/` (dépendances propres, `npm run build:admin`), exportée en fichiers statiques (`output: 'export'`, `basePath: '/admin'`) et servie par `AdminModule` : un seul déployable, même origine que l'API, pas de CORS. Périmètre du mémoire : consultation des cumuls et réinitialisation (aperçu, puis dialogue de confirmation, puis avant / après). Elle n'appelle que `GET /pays`, `GET /accumulations/cumuls`, `POST /accumulations/reinitialisation`, avec la clé d'API et `x-utilisateur` saisis par l'utilisateur ; rien n'est conservé par le navigateur. Thème inspiré de l'identité InTouch (bleu `#2e52c7`, Hanken Grotesk, Raleway), sans logo ni contenu repris. Impact mémoire : recapturer les figures 16 à 18.
+- [proposé] Fichiers de `/admin` servis sans clé (`@Public()`, aucune donnée) depuis une liste blanche établie au démarrage (aucun chemin construit depuis la requête) ; toute donnée passe par l'API protégée. CSP : `script-src 'self'` + empreintes SHA-256 des scripts en ligne de Next (jamais `'unsafe-inline'` pour les scripts), `connect-src 'self'`, `frame-ancestors 'none'`. Interface non construite : `/admin` = 503. Test : `test/admin.e2e-spec.ts` (exige `npm run build:admin`, fait par la CI).
+- [proposé] Nature d'un plafond (nombre ou montant) : la réponse de `/accumulations/cumuls` ne la donne pas ; l'interface la déduit (maximum < 1 000 = nombre). Ajouter un champ `mesure` serait un changement de contrat (§12), non fait.
+- [proposé] Réinitialisation : compteurs **existants** des tranches en cours de la cible (une période ou les quatre, tous périmètres) ; la série et le délai, calculés depuis TRANSACTION, ne sont pas remis à zéro.
+- [proposé] Liste noire : `GET` filtré par `statut` / `typeCible` (200 lignes au plus) ; inscription manuelle d'une cible déjà inscrite (active ou levée demandée) sur une portée qui la couvre = 409 ; l'auteur d'une inscription manuelle est tracé dans `desc_LN` (pas de colonne d'auteur au MLD).
+- **[validé — 30/11/2026]** `valLev_LN` reste en **VARCHAR(50)** comme au MLD (migration `20261130050000_validation_levee_mld`, qui annule le passage à 103) : pour une levée, le nom du demandeur et celui du validateur font 23 caractères au plus (23 + « / » + 23 = 49), sinon 422 ; jamais de troncature (s10).
+- [proposé] Alertes : filtres `statut` et `agence` (agence impliquée, IMPLIQUER ; inconnue = 422). Transactions signalées : AUTORISEE avec `signalee: true` dans `reponse_Trans` (pas de colonne ajoutée), filtre `paysCode`, plus récentes d'abord.
 
 **[validé — arbitrages du 30/11/2026, suite]**
 - `RESERVATION_TTL_SECONDES` = **900 s** (15 min), variable d'environnement globale. Justification : en AML, surcompter vaut mieux que sous-compter ; une réservation garde le montant dans les cumuls pendant toute la durée raisonnable d'une exécution, et une confirmation tardive est de toute façon recomptée.
