@@ -261,9 +261,9 @@ model RegleAml {
   montantMax       BigInt?          @map("montMax_Reg")
   serieMax         Int?             @map("serie_Reg")
   delaiSecondes    Int?             @map("delai_Reg")
-  cible            TypeCible        @map("cible_Reg")
+  cible            TypeCible?       @map("cible_Reg") // null : règle technique sans mesure (R_LISTE_NOIRE_*)
   consequence      ConsequenceRegle @default(BLOQUER) @map("conseq_Reg")
-  seuilSignalement Int              @map("seuilSig_Reg")
+  seuilSignalement Int?             @map("seuilSig_Reg") // null : jamais de signalement
   statut           Statut           @default(ACTIF) @map("stat_Reg")
   paysCode         String           @map("code_Pays") @db.Char(2)
 

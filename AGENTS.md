@@ -65,8 +65,8 @@ La transaction traverse les niveaux dans l'ordre. Dès qu'un niveau rejette ou b
 - Famille : `RÉGLEMENTAIRE` ou `INTERNE`. Le périmètre doit être compatible avec les services concernés (RG 38).
 - Une mesure est **violée si la valeur mesurée est strictement supérieure au seuil** (5/5 = 100 % reste autorisé).
 - Taux d'une mesure = valeur mesurée (transaction courante incluse) / seuil × 100. Le délai minimal n'a pas de taux (`null`, annexe 3).
-- **Score = taux le plus élevé, non plafonné** : ≤ 100 si autorisée, **au moins 100 si bloquée** (annexe 2 : score 150). Aucune mesure chiffrée = score 0.
-- Champ `niveau` de la réponse : `FAIBLE` … `DEPASSE` (annexes 2 et 3).
+- **Score = taux le plus élevé, non plafonné** : ≤ 100 si autorisée, **au moins 100 si bloquée** (annexe 2 : score 150). Aucune mesure chiffrée = score 0. Formules exactes : §12.
+- Champ `niveau` de la réponse : `FAIBLE` … `DEPASSE` (annexes 2 et 3) ; définition exacte : §12.
 - Verdict : **AUTORISÉE** ou **BLOQUÉE**. Une transaction autorisée qui atteint le seuil de signalement d'une règle est **signalée**.
 - Réponse 200 : format exact des annexes 2 et 3 (`verdict` `AUTORISEE`/`BLOQUEE`, `score`, `niveau`, `signalee`, `statutOperationnel`, `motifs`, `controles`, `alertes`, `cumuls`).
 - Les règles sont paramétrables sans modifier le code.
@@ -98,7 +98,12 @@ La transaction traverse les niveaux dans l'ordre. Dès qu'un niveau rejette ou b
 | GET | `/aml/v1/transactions-signalees` | Transactions autorisées proches des plafonds |
 
 - Authentification : en-tête `x-api-key`, HTTPS, secrets fournis par l'environnement, jamais dans le code ni dans les logs.
-- Requête d'évaluation : champs de l'annexe 1 (`reference`, `cleIdempotence`, `serviceCode`, `paysCode`, `natureOperation`, `montant`, `dateHeure`, numéros et agences d'origine / destination, identité déclarée).
+- Requête d'évaluation : champs de l'annexe 1 (`reference`, `cleIdempotence`, `serviceCode`, `paysCode`, `natureOperation`, `montant`, `dateHeure`), complétés **[validé]** :
+  - `numeroOrigine`, `numeroDestination`, `agenceOrigine`, `agenceDestination` : facultatifs ; au moins un numéro ou une agence, sinon 422 ;
+  - `partenaireCode` : facultatif, déduit de l'agence (RG 25) ; fourni et différent du partenaire de l'agence = 422 ;
+  - `devise` : facultative ; absente = devise du pays ; fournie et ≠ `dev_Pays` = 422 sans enregistrement (RG 37) ;
+  - `identiteDeclaree` : objet facultatif `{ nom, prenom, dateNaissance (AAAA-MM-JJ), lieuNaissance?, numeroPiece? }` = identité du client ; stockée normalisée dans `ident_Trans` ; en liste noire `dateLieuN_LN` = « JJ/MM/AAAA, lieu » ; correspondance sur nom + prénom + date de naissance normalisés (BF3), ou sur `numeroPiece` ;
+  - `natureOperation` : `CASHIN` ↔ PAYOUT ; `CASHOUT` et `PAIEMENT_MARCHAND` ↔ PAYIN ; sinon 422.
 - Confirmation : corps `{ "statut": "REUSSIE" | "ECHOUEE" | "ANNULEE" }` (annexe 4). Même statut rejoué = même réponse ; statut contradictoire ou transaction BLOQUEE = 409.
 - Idempotence : même clé + même contenu = même réponse ; même clé + contenu différent = 409 ; deux requêtes simultanées avec la même clé : une seule évalue, l'autre rejoue ou reçoit 409.
 
@@ -150,15 +155,30 @@ La recette remet les données transactionnelles à zéro avant de s'exécuter. L
 - Délai minimal : calculé depuis la dernière transaction autorisée et non libérée du même numéro dans `TRANSACTION` (toutes tranches confondues), sous le verrou des compteurs de ce numéro.
 - **[validé]** Série de montants identiques : calculée depuis `TRANSACTION` (transactions non libérées, même cible, même tranche, même montant), sous le verrou des compteurs de la cible, comme le délai. `serie_Acc` n'est pas une source de vérité.
 - Heure de référence des tranches : heure du serveur en UTC (la Côte d'Ivoire et la Guinée sont en UTC+0) ; `dateHeure` du client est enregistrée mais ne choisit pas la tranche. Horloge injectable pour les tests.
-- Verrouillage : tri par clé naturelle (`typeCib`, `valCib`, `perim`, `period`, `tranche`) pour l'insertion comme pour le `FOR UPDATE` ; pool, `maxWait` et `timeout` Prisma réglés explicitement pour le scénario 12 ; seuls les compteurs des règles applicables sont verrouillés.
+- Verrouillage : tri par clé naturelle (`typeCib`, `valCib`, `perim`, `period`, `tranche`) pour l'insertion comme pour le `FOR UPDATE` ; pool, `maxWait` et `timeout` Prisma réglés explicitement pour le scénario 12 ; tous les compteurs alimentés par la transaction (voir « Compteurs tenus ») sont verrouillés.
 - Alerte sur partie en liste noire : RG 22 impose une règle, donc une règle technique `R_LISTE_NOIRE` (famille INTERNE) dans le seed. La cible figure dans `motif_Al` (annexe 2).
 - Levée en deux étapes : étape 1 → `stat_LN` = `LEVEE_DEMANDEE`, `valLev_LN` = demandeur ; étape 2 refusée si validateur = demandeur, sinon `stat_LN` = `LEVEE` et `valLev_LN` = « demandeur / validateur ».
 - Réinitialisation (scénario 16) : corps `{ portee, motif, confirmer }` ; sans `confirmer: true`, la route renvoie seulement l'aperçu avant / après ; sans motif, 422.
 - Confirmation `REUSSIE` après expiration et libération : 200, le montant est recompté dans les cumuls sans nouvelle évaluation, et l'écart est journalisé.
-- `niveau` : `FAIBLE` (< 50), `ELEVE` (50 à 100), `DEPASSE` (> 100).
+**[validé — arbitrages du 30/11/2026]**
+- **Taux** = `floor(valeur × 100 / seuil)`, calculé en BigInt, sans flottant (133,33 → 133). La violation se teste sur les valeurs exactes (`valeur > seuil`), jamais sur le taux arrondi.
+- **Score** : autorisée = taux le plus élevé (0 si aucune mesure chiffrée) ; bloquée = `max(taux le plus élevé, 100)`. Blocage par le seul délai minimal ou par la liste noire → score 100.
+- **`niveau`** : `DEPASSE` si et seulement si le verdict est `BLOQUEE` ; sinon `FAIBLE` (score < 50) ou `ELEVE` (50 à 100).
+- **Compteurs tenus** : pour chaque téléphone et chaque agence présents dans la transaction, les 4 périodes (`HEURE`, `JOUR`, `SEMAINE`, `MOIS`) × 2 périmètres (type du service + `TOUS`), soit 8 compteurs par cible. Compteurs `PARTENAIRE` (mêmes 8) seulement si une règle de cible `PARTENAIRE` est active dans le pays. Les compteurs sont rattachés au pays de la transaction.
+- **Scénario 5** : deux lignes `LISTE_NOIRE`, une `TELEPHONE` et une `IDENTITE`.
+- **Normalisation de l'identité** (nom, prénom ; liste noire et `ident_Trans`) : NFKD, diacritiques retirés, majuscules, lettres uniquement (ni espace ni ponctuation). Ex. « N’Guessan » → `NGUESSAN`, « Aya-Élise » → `AYAELISE`.
+
+- Recette **[validé]** (contrats non fixés par le mémoire, encodés dans `test/recette/`) :
+  - routes du service conformité : en-tête `x-utilisateur` (nom de l'utilisateur), absent = 400 ;
+  - liste noire : `POST /liste-noire` → 201 `{ numero, typeCible, telephone, origine, statut, … }` ; levée par le demandeur = 422 ; validation sans demande ou déjà levée = 409 ;
+  - cumuls : `GET /accumulations/cumuls?paysCode&typeCible&valeurCible` → `{ pays, devise, cible, periodes: [{ periode, tranche, perimetre, nbTransactions, montantCumule }], regles: [{ regle, periode, cumul, maximum, reste, taux }] }` ;
+  - réinitialisation : portée `{ paysCode, typeCible, valeurCible, periode? }` ; réponse `{ apercu, compteurs: [{ cible, perimetre, periode, tranche, avant, apres }] }` ; la réinitialisation remet à zéro le confirmé et garde les réservations provisoires (docs/api.md §V-2) ;
+  - montant non entier, négatif ou nul, date invalide, nature inconnue, identité sans date de naissance = 400.
+
+**[validé]** Seed : `docs/recette.md`, section « Jeu de données initial ».
 
 **[à confirmer]**
-- Règles du seed qui produisent « score 10 » (scénario 1), « 6e retrait bloqué » (scénario 6) et « exactement 5 sur 25 » (scénario 12) : voir `docs/recette.md`.
+- (aucun point ouvert)
 
 ## 13. Consignes aux agents IA
 - Lire ce fichier avant toute tâche ; en cas d'écart entre ce fichier et le code, le signaler au lieu de choisir.
