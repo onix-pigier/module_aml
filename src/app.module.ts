@@ -1,7 +1,6 @@
 import { Module, StandardSchemaValidationPipe } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD, APP_PIPE } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
-import { createObserveModule } from '@nestjs/observe';
 import { AccumulationsModule } from './accumulations/accumulations.module.js';
 import { AdminModule } from './admin/admin.module.js';
 import { AlertesModule } from './alertes/alertes.module.js';
@@ -14,8 +13,6 @@ import { EvaluationsModule } from './evaluations/evaluations.module.js';
 import { ListeNoireModule } from './liste-noire/liste-noire.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { ReferentielModule } from './referentiel/referentiel.module.js';
-
-export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
 @Module({
   imports: [
