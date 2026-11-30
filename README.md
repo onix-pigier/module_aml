@@ -34,6 +34,8 @@ Pour travailler sur l'interface avec rechargement à chaud : `npm --prefix inter
 
 ## Tester
 
+À la main (curl, Postman, Insomnia) : [docs/tests-manuels.md](docs/tests-manuels.md).
+
 ```bash
 npm test
 ```

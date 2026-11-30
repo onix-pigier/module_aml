@@ -14,5 +14,8 @@ export const reinitialisationSchema = z.object({
   }),
   motif: z.string().max(255).optional(), // motifReinit_Acc : 255 caractères
   confirmer: z.boolean().optional(),
+}).meta({
+  // Sans confirmer: true, la route rend seulement l'aperçu avant / après.
+  examples: [{ portee: { paysCode: 'CI', typeCible: 'TELEPHONE', valeurCible: '0505998877', periode: 'JOUR' }, motif: 'Erreur de saisie avérée' }],
 });
 export type Reinitialisation = z.infer<typeof reinitialisationSchema>;

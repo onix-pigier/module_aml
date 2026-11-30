@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { publierDocumentation } from '../src/documentation/openapi.js';
+import { CLE_API_TEST } from '../vitest.config.e2e.js';
 
 /** Documentation OpenAPI sur /docs (AGENTS.md §3, docs/api.md figure 12) : toutes les routes de §9. */
 describe('Documentation OpenAPI /docs (e2e)', () => {
@@ -75,5 +76,51 @@ describe('Documentation OpenAPI /docs (e2e)', () => {
       const entete = doc.paths[chemin][m].parameters.find((p: any) => p.name === 'x-utilisateur');
       expect(entete, chemin).toMatchObject({ in: 'header', required: true });
     }
+  });
+});
+
+describe('Exemples de la documentation (import Postman / Insomnia)', () => {
+  let app: INestApplication;
+  let doc: Record<string, any>;
+  const exemple = (chemin: string) => doc.paths[chemin].post.requestBody.content['application/json'].schema.example;
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = moduleRef.createNestApplication();
+    publierDocumentation(app);
+    await app.init();
+    doc = (await request(app.getHttpServer()).get('/docs-json').expect(200)).body;
+  });
+  afterAll(() => app.close());
+
+  it('chaque corps de requête documenté a un exemple', () => {
+    for (const chemin of [
+      '/aml/v1/evaluations',
+      '/aml/v1/evaluations/simulation',
+      '/aml/v1/evaluations/{reference}/confirm',
+      '/aml/v1/accumulations/reinitialisation',
+      '/aml/v1/liste-noire',
+    ]) {
+      expect(exemple(chemin), chemin).toBeDefined();
+    }
+  });
+
+  it("l'exemple d'évaluation est accepté tel quel (simulation : verdict rendu, rien n'est enregistré)", async () => {
+    const res = await request(app.getHttpServer())
+      .post('/aml/v1/evaluations/simulation')
+      .set('x-api-key', CLE_API_TEST)
+      .send(exemple('/aml/v1/evaluations'))
+      .expect(200);
+    expect(['AUTORISEE', 'BLOQUEE']).toContain(res.body.verdict);
+  });
+
+  it("l'exemple de réinitialisation est accepté tel quel (aperçu seulement)", async () => {
+    const res = await request(app.getHttpServer())
+      .post('/aml/v1/accumulations/reinitialisation')
+      .set('x-api-key', CLE_API_TEST)
+      .set('x-utilisateur', 'agent.doc')
+      .send(exemple('/aml/v1/accumulations/reinitialisation'))
+      .expect(200);
+    expect(res.body.apercu).toBe(true);
   });
 });

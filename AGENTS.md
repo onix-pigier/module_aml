@@ -120,6 +120,8 @@ La transaction traverse les niveaux dans l'ordre. Dès qu'un niveau rejette ou b
 
 **Fail-closed** : une erreur, une panne ou un timeout ne produit jamais d'autorisation implicite.
 
+- **[validé — demande du 30/11/2026]** Erreurs inattendues : filtre global `FiltreErreurs` (`src/common/erreurs.filter.ts`, `APP_FILTER`). 503 si la base est indisponible ou saturée (codes Prisma P1001, P1002, P1008, P1017, P2024, P2028 ; SQLSTATE 55P03, 57014, 40001, 40P01, 53300, 57P01-03, 08xxx), sinon 500 ; corps `{ statusCode, message, erreur }` sans verdict, `erreur` = identifiant repris dans le journal avec la méthode, le chemin, la cause et la pile. Jamais de corps, de paramètres d'URL ni d'en-têtes dans le journal. Erreurs prévues (4xx) : réponse standard de Nest, non journalisées. Promesse rejetée non gérée ou exception non rattrapée : journalisée (`fatal`) puis arrêt du processus. Journal JSON si `NODE_ENV=production`. Tests : `erreurs.filter.spec.ts`, `test/erreurs.e2e-spec.ts`.
+
 ## 11. Recette : définition de « terminé » [validé]
 Une fonctionnalité est terminée quand son scénario passe dans la recette automatisée (rejouée par GitHub Actions à chaque push).
 
@@ -211,7 +213,7 @@ La recette remet les données transactionnelles à zéro avant de s'exécuter. L
 - ECHOUEE / ANNULEE après expiration : 200, rien à libérer ; une transaction ECHOUEE ou ANNULEE n'est jamais recomptée (REUSSIE ensuite = 409).
 
 **Documentation OpenAPI** (`src/documentation/openapi.ts`)
-- [validé] Swagger publié sur `/docs` (JSON : `/docs-json`) par `@nestjs/swagger`, depuis le code : corps et paramètres issus des schémas Zod, routes groupées par domaine, sécurité `x-api-key`, en-tête `x-utilisateur` sur les routes du service conformité, codes 200/201, 400, 401, 404, 409, 422, 500, 503. Page et document servis sans clé (aucune donnée). `/admin` exclu. Test : `test/documentation.e2e-spec.ts` (les 14 opérations de §9, ni plus ni moins).
+- [validé] Swagger publié sur `/docs` (JSON : `/docs-json`) par `@nestjs/swagger`, depuis le code : corps et paramètres issus des schémas Zod, routes groupées par domaine, sécurité `x-api-key`, en-tête `x-utilisateur` sur les routes du service conformité, codes 200/201, 400, 401, 404, 409, 422, 500, 503. Page et document servis sans clé (aucune donnée). `/admin` exclu. Chaque corps de requête a un exemple (`.meta({ examples })` des schémas Zod), repris par Postman et Insomnia à l'import de `/docs-json` ; guide : `docs/tests-manuels.md`. Test : `test/documentation.e2e-spec.ts` (les 14 opérations de §9, ni plus ni moins ; exemples acceptés par l'API).
 
 **Module 6 — administration** (`src/liste-noire/`, `src/alertes/`, `src/accumulations/reinitialisation.*`, `src/admin/`)
 - [validé] Interface `/admin` (docs/api.md chap. V, figures 16 à 18) : application Next.js 16 + Tailwind CSS 4 dans `interface-admin/` (dépendances propres, `npm run build:admin`), exportée en fichiers statiques (`output: 'export'`, `basePath: '/admin'`) et servie par `AdminModule` : un seul déployable, même origine que l'API, pas de CORS. Périmètre du mémoire : consultation des cumuls et réinitialisation (aperçu, puis dialogue de confirmation, puis avant / après). Elle n'appelle que `GET /pays`, `GET /accumulations/cumuls`, `POST /accumulations/reinitialisation`, avec la clé d'API et `x-utilisateur` saisis par l'utilisateur ; rien n'est conservé par le navigateur. Thème inspiré de l'identité InTouch (bleu `#2e52c7`, Hanken Grotesk, Raleway), sans logo ni contenu repris. Impact mémoire : recapturer les figures 16 à 18.

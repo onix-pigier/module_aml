@@ -39,6 +39,20 @@ export const demandeEvaluationSchema = z.object({
   agenceDestination: z.string().trim().min(1).max(15).optional(),
   partenaireCode: z.string().trim().min(1).max(15).optional(),
   identiteDeclaree: identiteSchema.optional(),
+}).meta({
+  // Exemple de la documentation (/docs) : scénario 1, paiement marchand de 15 000 F.
+  examples: [
+    {
+      reference: 'TRX-2026-000001',
+      cleIdempotence: 'TRX-2026-000001',
+      serviceCode: 'WAVE_PAIEMENT',
+      paysCode: 'CI',
+      natureOperation: 'PAIEMENT_MARCHAND',
+      montant: 15000,
+      dateHeure: '2026-11-30T10:15:00Z',
+      numeroOrigine: '0505998877',
+    },
+  ],
 });
 
 export type DemandeEvaluation = z.infer<typeof demandeEvaluationSchema>;
