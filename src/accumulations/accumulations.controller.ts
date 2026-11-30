@@ -1,14 +1,29 @@
-import { BadRequestException, Controller, Get, HttpCode, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Post, Query } from '@nestjs/common';
 import type { TypeCible } from '../generated/prisma/enums.js';
 import { Utilisateur } from '../auth/utilisateur.decorator.js';
 import { AccumulationsService, type ResultatExpiration } from './accumulations.service.js';
 import { CumulsService, type CumulsCible } from './cumuls.service.js';
+import { reinitialisationSchema, type Reinitialisation } from './reinitialisation.schema.js';
+import { ReinitialisationService, type ReponseReinitialisation } from './reinitialisation.service.js';
 
 const TYPES_CIBLE: readonly TypeCible[] = ['TELEPHONE', 'AGENCE', 'PARTENAIRE'];
 
 @Controller('aml/v1/accumulations')
 export class AccumulationsController {
-  constructor(private readonly cumuls: CumulsService) {}
+  constructor(
+    private readonly cumuls: CumulsService,
+    private readonly reinitialisations: ReinitialisationService,
+  ) {}
+
+  /** BF9, scénario 16 — route du service conformité : motif obligatoire (422), aperçu sans `confirmer: true`. */
+  @Post('reinitialisation')
+  @HttpCode(200)
+  reinitialiser(
+    @Utilisateur() utilisateur: string,
+    @Body({ schema: reinitialisationSchema }) corps: Reinitialisation,
+  ): Promise<ReponseReinitialisation> {
+    return this.reinitialisations.reinitialiser(utilisateur, corps);
+  }
 
   /** BF9 — route du service conformité : clé d'API + x-utilisateur. */
   @Get('cumuls')

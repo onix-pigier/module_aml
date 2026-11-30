@@ -99,7 +99,8 @@ export class CumulsService {
     return { pays: pays.code, devise: pays.devise, cible: `${typeCible} ${valeurCible}`, periodes, regles };
   }
 
-  private async normaliserCible(paysCode: string, typeCible: TypeCible, saisie: string): Promise<string> {
+  /** Valeur de cible normalisée (téléphone en E.164) ; agence ou partenaire inconnu = 422. */
+  async normaliserCible(paysCode: string, typeCible: TypeCible, saisie: string): Promise<string> {
     if (typeCible === 'TELEPHONE') {
       const tel = normaliserTelephone(saisie, paysCode);
       if (!tel) throw new UnprocessableEntityException('Numéro de téléphone invalide');

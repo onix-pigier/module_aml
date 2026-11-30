@@ -1,0 +1,18 @@
+import { z } from 'zod';
+
+/**
+ * Corps de POST /aml/v1/accumulations/reinitialisation ([validé] AGENTS.md §12, scénario 16).
+ * Le motif est facultatif dans la forme : son absence ou un motif vide est une donnée métier
+ * invalide (422), pas une requête mal formée.
+ */
+export const reinitialisationSchema = z.object({
+  portee: z.object({
+    paysCode: z.string().regex(/^[A-Z]{2}$/),
+    typeCible: z.enum(['TELEPHONE', 'AGENCE', 'PARTENAIRE']),
+    valeurCible: z.string().trim().min(1).max(30),
+    periode: z.enum(['HEURE', 'JOUR', 'SEMAINE', 'MOIS']).optional(),
+  }),
+  motif: z.string().max(255).optional(), // motifReinit_Acc : 255 caractères
+  confirmer: z.boolean().optional(),
+});
+export type Reinitialisation = z.infer<typeof reinitialisationSchema>;

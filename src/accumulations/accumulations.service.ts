@@ -30,6 +30,13 @@ export interface ResultatExpiration {
   echecs: string[];
 }
 
+/** Compteur avant / après une réinitialisation : seules les réservations PROVISOIRE restent comptées. */
+export interface CompteurReinitialise extends CleCompteur {
+  numero: string;
+  avant: { nbTransactions: number; cumul: bigint };
+  apres: { nbTransactions: number; cumul: bigint };
+}
+
 const COLONNES_COMPTEUR = Prisma.raw(`
   "num_Acc" AS numero, "code_Pays"::text AS "paysCode", "typeCib_Acc"::text AS "typeCible",
   "valCib_Acc" AS "valeurCible", "perim_Acc"::text AS perimetre, "period_Acc"::text AS periode,
@@ -234,6 +241,68 @@ export class AccumulationsService {
         AND t."verdict_Trans" = 'AUTORISEE'
         AND EXISTS (SELECT 1 FROM alimenter a WHERE a."ref_Trans" = t."ref_Trans" AND a."etat_Res" <> 'LIBEREE')`;
     return derniere;
+  }
+
+  /**
+   * Réinitialisation de compteurs existants (BF9, scénario 16, docs/api.md §V-2) : le confirmé est
+   * remis à zéro, les réservations PROVISOIRE restent comptées (nombre, cumul et solde recalculés
+   * depuis ALIMENTER, sous le verrou). Sans `trace`, aperçu seulement : rien n'est écrit.
+   * Même protocole que les autres écritures (conditions d'usage du module 3) : une seule
+   * acquisition de verrous, dans l'ordre de la clé naturelle ; aucun compteur créé ni supprimé.
+   * Limite : la série et le délai, calculés depuis TRANSACTION, ne sont pas remis à zéro.
+   */
+  async reinitialiser(
+    tx: Tx,
+    numeros: readonly string[],
+    trace: { auteur: string; motif: string; instant: Date } | null,
+  ): Promise<CompteurReinitialise[]> {
+    if (numeros.length === 0) return [];
+    await this.verrouillerExistants(tx, numeros);
+    const liste = Prisma.join([...numeros]);
+    const lignes = await tx.$queryRaw<(Compteur & { nbProvisoire: number; cumulProvisoire: bigint; soldeProvisoire: bigint })[]>`
+      SELECT ${COLONNES_COMPTEUR},
+        COALESCE(p."nbP", 0)::int AS "nbProvisoire",
+        COALESCE(p."cumulP", 0)::bigint AS "cumulProvisoire",
+        COALESCE(p."soldeP", 0)::bigint AS "soldeProvisoire"
+      FROM accumulation
+        LEFT JOIN (
+          SELECT a."num_Acc" AS "numP", count(*) AS "nbP", sum(t."mont_Trans") AS "cumulP",
+            sum(CASE WHEN s."type_Serv" = 'PAYIN' THEN t."mont_Trans" ELSE -t."mont_Trans" END) AS "soldeP"
+          FROM alimenter a
+            JOIN "transaction" t ON t."ref_Trans" = a."ref_Trans"
+            JOIN service s ON s."code_Serv" = t."code_Serv"
+          WHERE a."etat_Res" = 'PROVISOIRE' AND a."num_Acc" IN (${liste})
+          GROUP BY a."num_Acc"
+        ) p ON p."numP" = "num_Acc"
+      WHERE "num_Acc" IN (${liste})
+      ORDER BY ${ORDRE_VERROUILLAGE}`;
+
+    if (trace) {
+      for (const l of lignes) {
+        await tx.accumulation.update({
+          where: { numero: l.numero },
+          data: {
+            nbTransactions: l.nbProvisoire,
+            cumul: l.cumulProvisoire,
+            solde: l.soldeProvisoire,
+            dateReinit: trace.instant,
+            auteurReinit: trace.auteur,
+            motifReinit: trace.motif,
+          },
+        });
+      }
+    }
+    return lignes.map((l) => ({
+      numero: l.numero,
+      paysCode: l.paysCode,
+      typeCible: l.typeCible,
+      valeurCible: l.valeurCible,
+      perimetre: l.perimetre,
+      periode: l.periode,
+      tranche: l.tranche,
+      avant: { nbTransactions: l.nbTransactions, cumul: l.cumul },
+      apres: { nbTransactions: l.nbProvisoire, cumul: l.cumulProvisoire },
+    }));
   }
 
   // ---------------------------------------------------------------------------

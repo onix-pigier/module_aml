@@ -356,7 +356,7 @@ model ListeNoire {
   origine           OrigineInscription  @map("orig_LN")
   dateInscription   DateTime            @default(now()) @map("dateIns_LN") @db.Timestamptz(3)
   statut            StatutListeNoire    @default(ACTIVE) @map("stat_LN")
-  validationLevee   String?             @map("valLev_LN") @db.VarChar(50)
+  validationLevee   String?             @map("valLev_LN") @db.VarChar(103) // « demandeur / validateur » : 2 × 50 + 3 (MLD : 50)
   serviceCode       String?             @map("code_Serv") @db.VarChar(15) // null : tous services (RG 33)
   agenceCode        String?             @map("code_Ag") @db.VarChar(15)
 

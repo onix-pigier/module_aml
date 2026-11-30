@@ -14,6 +14,15 @@ const dateCalendaire = z
     return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(d);
   }, 'date inexistante');
 
+/** Identité d'une personne (client déclaré, inscription en liste noire). */
+export const identiteSchema = z.object({
+  nom: z.string().trim().min(1).max(50),
+  prenom: z.string().trim().min(1).max(50),
+  dateNaissance: dateCalendaire,
+  lieuNaissance: z.string().trim().min(1).max(46).optional(), // « JJ/MM/AAAA, » + lieu ≤ 60 (dateLieuN_LN)
+  numeroPiece: z.string().trim().min(1).max(20).optional(),
+});
+
 export const demandeEvaluationSchema = z.object({
   reference: z.string().trim().min(1).max(30),
   cleIdempotence: z.string().trim().min(1).max(64),
@@ -29,15 +38,7 @@ export const demandeEvaluationSchema = z.object({
   agenceOrigine: z.string().trim().min(1).max(15).optional(),
   agenceDestination: z.string().trim().min(1).max(15).optional(),
   partenaireCode: z.string().trim().min(1).max(15).optional(),
-  identiteDeclaree: z
-    .object({
-      nom: z.string().trim().min(1).max(50),
-      prenom: z.string().trim().min(1).max(50),
-      dateNaissance: dateCalendaire,
-      lieuNaissance: z.string().trim().min(1).max(46).optional(), // « JJ/MM/AAAA, » + lieu ≤ 60 (dateLieuN_LN)
-      numeroPiece: z.string().trim().min(1).max(20).optional(),
-    })
-    .optional(),
+  identiteDeclaree: identiteSchema.optional(),
 });
 
 export type DemandeEvaluation = z.infer<typeof demandeEvaluationSchema>;
