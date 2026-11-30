@@ -164,7 +164,7 @@ describe('mesurer — bornes', () => {
       expect(m.violee).toBe(true);
       expect(m.taux).toBeNull();
       expect(m.seuil).toBe(10n);
-      expect(m.valeurMesuree).toBe(-2n);
+      expect(m.valeurMesuree).toBe(0n); // jamais négatif dans la réponse (AGENTS.md §12, choix 8)
     });
   });
 

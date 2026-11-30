@@ -30,6 +30,11 @@ describe('Scénario 1 — Transaction normale (paiement marchand de 15 000 F)', 
       motifs: [],
       alertes: [],
     });
+    // Annexes 2 et 3 : exactement ces clés, dans cet ordre (un champ en trop serait une rupture de contrat).
+    expect(Object.keys(res.body)).toEqual([
+      'reference', 'pays', 'montant', 'devise', 'verdict', 'score', 'niveau', 'signalee',
+      'statutOperationnel', 'motifs', 'controles', 'alertes', 'cumuls',
+    ]);
     expect(controle(res.body, 'R_MARCHAND_MAX')).toEqual({
       regle: 'R_MARCHAND_MAX',
       famille: 'INTERNE',

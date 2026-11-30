@@ -159,7 +159,7 @@ La recette remet les données transactionnelles à zéro avant de s'exécuter. L
 - Alerte sur partie en liste noire : RG 22 impose une règle, donc une règle technique `R_LISTE_NOIRE` (famille INTERNE) dans le seed. La cible figure dans `motif_Al` (annexe 2).
 - Levée en deux étapes : étape 1 → `stat_LN` = `LEVEE_DEMANDEE`, `valLev_LN` = demandeur ; étape 2 refusée si validateur = demandeur, sinon `stat_LN` = `LEVEE` et `valLev_LN` = « demandeur / validateur ».
 - Réinitialisation (scénario 16) : corps `{ portee, motif, confirmer }` ; sans `confirmer: true`, la route renvoie seulement l'aperçu avant / après ; sans motif, 422.
-- Confirmation `REUSSIE` après expiration et libération : 200, le montant est recompté dans les cumuls sans nouvelle évaluation, et l'écart est journalisé.
+- **[validé]** Confirmation `REUSSIE` après expiration et libération : 200, le montant est recompté dans les cumuls sans nouvelle évaluation, et l'écart est journalisé.
 **[validé — arbitrages du 30/11/2026]**
 - **Taux** = `floor(valeur × 100 / seuil)`, calculé en BigInt, sans flottant (133,33 → 133). La violation se teste sur les valeurs exactes (`valeur > seuil`), jamais sur le taux arrondi.
 - **Score** : autorisée = taux le plus élevé (0 si aucune mesure chiffrée) ; bloquée = `max(taux le plus élevé, 100)`. Blocage par le seul délai minimal ou par la liste noire → score 100.
@@ -181,27 +181,27 @@ La recette remet les données transactionnelles à zéro avant de s'exécuter. L
 
 **Module 3 — cumuls** (`src/accumulations/`)
 - [validé — exigence] Protocole de verrouillage commun : `INSERT … ON CONFLICT DO NOTHING` puis `SELECT … FOR UPDATE`, ordre de la clé naturelle comparée octet par octet (`::text COLLATE "C"` côté PostgreSQL, comparaison de code unité côté TypeScript ; valeurs ASCII imposées, ordre vérifié à chaque verrouillage) ; libération et confirmation verrouillent d'abord les compteurs puis changent l'état d'ALIMENTER par `UPDATE … WHERE etat = … RETURNING`.
-- [proposé] Invariant SQL `CHECK (nbTrans_Acc >= 0 AND cumul_Acc >= 0)` : une décrémentation en trop échoue au lieu de fausser un cumul. Le solde n'est pas contraint.
+- [validé] Invariant SQL `CHECK (nbTrans_Acc >= 0 AND cumul_Acc >= 0)` : une décrémentation en trop échoue au lieu de fausser un cumul. Le solde n'est pas contraint.
 - [proposé] Paramètres techniques (variables d'environnement, défauts) : `DB_POOL_MAX` 10, `DB_TX_MAX_WAIT_MS` 5000, `DB_TX_TIMEOUT_MS` 5000, `DB_LOCK_TIMEOUT_MS` 3000 (`SET LOCAL lock_timeout`, doit rester < timeout). Dépassement = erreur, jamais d'autorisation.
-- [proposé] `POST /aml/v1/reservations/expirer` → 200 `{ liberees, references, echecs }` ; déclenché par un ordonnanceur externe (pas de dépendance de planification ajoutée). Expiration mesurée sur `dateEval_Trans` avec `Horloge` ; une réservation pile au TTL n'est pas expirée ; un échec sur une référence (verrou indisponible, invariant) est journalisé, listé dans `echecs` et n'interrompt pas les suivantes.
-- [proposé] `GET /accumulations/cumuls` : `periodes` = 4 périodes × 3 périmètres (zéros si pas de compteur) ; `regles` = règles actives du pays, cible = typeCible, avec `cumMax` ou `nbMax` (une entrée par plafond) ; VISER / ENCADRER filtrent pour une agence ou un partenaire. Agence ou partenaire inconnu = 422. La consultation ne crée aucun compteur.
+- [validé] `POST /aml/v1/reservations/expirer` → 200 `{ liberees, references, echecs }` ; déclenché par un ordonnanceur externe (pas de dépendance de planification ajoutée). Expiration mesurée sur `dateEval_Trans` avec `Horloge` ; une réservation pile au TTL n'est pas expirée ; un échec sur une référence (verrou indisponible, invariant) est journalisé, listé dans `echecs` et n'interrompt pas les suivantes.
+- [validé] `GET /accumulations/cumuls` : `periodes` = 4 périodes × 3 périmètres (zéros si pas de compteur) ; `regles` = règles actives du pays, cible = typeCible, avec `cumMax` ou `nbMax` (une entrée par plafond) ; VISER / ENCADRER filtrent pour une agence ou un partenaire. Agence ou partenaire inconnu = 422. La consultation ne crée aucun compteur.
 - [proposé] Routes de consultation du service conformité avec `x-utilisateur` : `/accumulations/cumuls`, `/transactions-signalees`, `/alertes`, `/liste-noire`.
 - Verrous `FOR NO KEY UPDATE` (sérialisent les écrivains de compteurs sans bloquer les `FOR KEY SHARE` des clés étrangères) ; transactions en READ COMMITTED imposé, avec `lock_timeout` et `statement_timeout` locaux.
 - Délai minimal limité au pays de la transaction (portée des compteurs qui le protègent). Limite connue : deux évaluations d'un même numéro de part et d'autre d'un lundi 1er à 00:00 UTC ne partagent aucun compteur.
 - **Conditions d'usage (revue de concurrence du module 3)** :
   - une seule acquisition de verrous de compteurs par transaction SQL (un seul `verrouiller`, ou un seul `liberer` / `confirmer`), une seule référence par transaction ; dans `enTransaction`, n'utiliser que `tx` ;
-  - module 4 : `dateEval_Trans` écrit depuis `Horloge` (jamais le défaut `now()` de la base) ; lectures sans besoin de verrou (règles, liste noire, référentiel) faites hors de la section verrouillée ; écart de délai négatif (instant capturé avant l'attente du verrou) traité comme une violation ; idempotence revérifiée après `verrouiller`, et violation d'unicité sur la clé convertie en 409 (jamais en 200) ; mesure de charge refaite avec le pipeline complet ;
+  - module 4 : `dateEval_Trans` écrit depuis `Horloge` (jamais le défaut `now()` de la base) ; lectures sans besoin de verrou (règles, liste noire, référentiel) faites hors de la section verrouillée ; écart de délai négatif (instant capturé avant l'attente du verrou) traité comme une violation ; idempotence revérifiée après `verrouiller`, et violation d'unicité sur la clé traitée comme un envoi concurrent : rejeu de la réponse figée **du gagnant** si l'empreinte est identique, sinon 409 — jamais un 200 issu de l'évaluation perdante (§9) ; mesure de charge refaite avec le pipeline complet ;
   - module 5 : transition `UPDATE … WHERE statOp = 'EN_ATTENTE'` sur TRANSACTION **d'abord**, puis `liberer` / `confirmer`, dans la même transaction ; `confirmer` recompte toute réservation LIBEREE, sa sûreté repose sur cette transition ;
   - module 6 (réinitialisation) : même protocole (`verrouillerExistants`), réservations PROVISOIRE calculées depuis ALIMENTER sous le verrou ; jamais de DELETE de compteur.
 
 **Module 4 — pipeline** (`src/evaluations/`)
-- [proposé] Validation de forme par Zod (`StandardSchemaValidationPipe`, provider `APP_PIPE`) → 400 ; contrôles métier du niveau 1 dans le service → 422. Dépendance ajoutée : `zod`.
-- [proposé] `controles` : une entrée par mesure (règle × cible × plafond), dans l'ordre réglementaires puis internes, puis par code ; `motifs` = mesures violées ; format exact des annexes (sans champ cible). EVALUER garde la mesure la plus consommée.
-- [proposé] Délai minimal avec transaction précédente : `valeurMesuree` = écart en secondes (arrondi inférieur), `seuil` = délai, `taux` null.
-- [proposé] Alerte : une par règle violée et par cible ; motif « [CODE] intitulé — CIBLE valeur — mesure : valeur pour un maximum (ou minimum) de seuil », 255 caractères au plus. Partie listée : alerte BLOCAGE sur la règle technique `R_LISTE_NOIRE_<pays>` (règle active du pays, sans cible, code préfixé `R_LISTE_NOIRE`), une par inscription détectée, `listeNoire` = cette inscription.
-- [proposé] BANNIR sur une cible PARTENAIRE : pas de type de liste noire pour un partenaire → blocage seul, journalisé.
-- [proposé] Simulation : même pipeline dans une transaction SQL annulée, sous une référence interne `SIM-…` (aucun conflit d'idempotence) ; réponse avec la référence de la demande et `alertes: []`.
-- [proposé] Partenaire déduit de l'agence d'origine, sinon de destination ; fourni, il doit être celui d'une des agences présentes.
+- [validé] Validation de forme par Zod (`StandardSchemaValidationPipe`, provider `APP_PIPE`) → 400 ; contrôles métier du niveau 1 dans le service → 422. Dépendance ajoutée : `zod`.
+- [validé] `controles` : une entrée par mesure (règle × cible × plafond), dans l'ordre réglementaires puis internes, puis par code ; `motifs` = mesures violées ; format exact des annexes (sans champ cible). EVALUER garde la mesure la plus consommée.
+- [validé] Délai minimal avec transaction précédente : `valeurMesuree` = écart en secondes (arrondi inférieur), `seuil` = délai, `taux` null.
+- [validé] Alerte : une par règle violée et par cible ; motif « [CODE] intitulé — CIBLE valeur — mesure : valeur pour un maximum (ou minimum) de seuil », 255 caractères au plus. Partie listée : alerte BLOCAGE sur la règle technique `R_LISTE_NOIRE_<pays>` (règle active du pays, sans cible, code préfixé `R_LISTE_NOIRE`), une par inscription détectée, `listeNoire` = cette inscription.
+- [validé] BANNIR sur une cible PARTENAIRE : pas de type de liste noire pour un partenaire → blocage seul, journalisé.
+- [validé] Simulation : même pipeline dans une transaction SQL annulée, sous une référence interne `SIM-…` (aucun conflit d'idempotence) ; réponse avec la référence de la demande et `alertes: []`.
+- [validé] Partenaire de la transaction = partenaire de l'agence d'origine, sinon de l'agence de destination (si les deux agences ont des partenaires différents, celui de l'origine porte la transaction) ; un `partenaireCode` fourni doit être celui-là, sinon 422. Le partenaire de chaque agence présente doit être actif (422).
 - Latence mesurée (`test/integration/latence.int-spec.ts`, application et client de test dans le même processus Node) : évaluation isolée médiane ≈ 65-70 ms, max ≈ 150-175 ms ; 25 évaluations simultanées sans contention : médiane ≈ 0,85 s, max ≈ 1,1 s (limite processeur du processus Node, un pool plus grand n'aide pas) ; scénario 12 (25 sur la même agence, sérialisées par le verrou) ≈ 2,5 s pour la dernière.
 
 **[validé — arbitrages du 30/11/2026, suite]**
@@ -209,8 +209,34 @@ La recette remet les données transactionnelles à zéro avant de s'exécuter. L
 - Série de montants : une transaction BLOQUEE n'a pas de réservation et **ne compte pas** dans la série (« non libérées » = réservations PROVISOIRE ou CONFIRMEE). V2 : compter les tentatives bloquées.
 - Délai minimal : un écart **égal** au délai est autorisé ; violation seulement si écart < délai (10 s pile = autorisée).
 
-**[à confirmer]** (relevés par la revue du module 2 ; les tests encodent l'hypothèse indiquée)
-- Choix encodés dans la recette, non écrits dans le mémoire : inscription automatique sans service (`code_Serv` NULL = tous services, RG 33) ; cumuls d'une cible inconnue = 200 avec des zéros ; `valeurCible` accepté au format national et normalisé ; motif de réinitialisation fait d'espaces = 422 ; `avant` / `apres` = `{ nbTransactions, montantCumule }` ; `dateReinit_Acc` et expiration des réservations mesurées avec l'horloge du module (`Horloge`, jamais `new Date()`) ; levée : 200 aux deux étapes, champ de réponse `validationLevee`.
+**[validé — arbitrages du 30/11/2026, choix encodés dans les tests]** (test entre parenthèses)
+1. Inscription automatique sans service : `code_Serv` NULL = tous services (RG 33) (s05).
+2. L'alerte de bannissement porte l'inscription de la cible qui a violé la règle (le numéro) ; l'inscription de l'identité n'a pas d'alerte propre (RG 23) (s05).
+3. Une alerte par règle violée et par cible : S5 = 2 alertes, R_INTERDICTION et R_CUMUL_JOUR_NUMERO sur le numéro (s05).
+4. L'alerte d'une partie listée porte l'inscription détectée (RG 23) (s05).
+5. Blocage liste noire : motif sur `R_LISTE_NOIRE_<pays>`, valeur, seuil et taux à null (RG 22) (s05, s10).
+6. `controles` ne contient que les règles appliquées : jamais de règle hors contexte (annexe A) (s01).
+7. Une réponse autorisée liste les 8 compteurs réservés par cible dans `cumuls` (s01).
+8. Délai avec transaction précédente : `valeurMesuree` = écart arrondi à la seconde inférieure (jamais négatif), `seuil` = délai (s09, intégration pipeline).
+9. Statut initial d'une alerte = `NOUVELLE` (s03).
+10. `GET /transactions/{reference}` inconnue = 404 (s15).
+11. Transactions signalées : la réponse contient la référence ; format fixé au module 6 (s02).
+12. Cumuls d'une cible sans activité = 200 avec des zéros (s14, intégration cumuls).
+13. `valeurCible` accepté au format national, normalisé en E.164 (s14, intégration cumuls).
+14. Consultation des cumuls : agence ou partenaire inconnu = 422 (intégration cumuls).
+15. Consultation : 4 périodes × 3 périmètres (zéros compris), une entrée par plafond ; aucun compteur créé (intégration cumuls).
+16. Motif de réinitialisation fait d'espaces = 422 (s16).
+17. `avant` / `apres` = `{ nbTransactions, montantCumule }` (s16).
+18. `dateReinit_Acc` (et l'expiration des réservations) prises sur l'horloge du module (`Horloge`, jamais `new Date()`) (s16).
+19. Liste noire : `POST` → 201 `{ numero, typeCible, telephone, origine, statut }`, téléphone en E.164 ; levée : 200 aux deux étapes, champ `validationLevee` (s10).
+20. Numéro de téléphone invalide = 422 (s11).
+21. Service inconnu = 422 ; pays inconnu = 422 (comme pays inactif) (s11).
+22. Partenaire déduit de l'agence d'origine, sinon de destination ; l'origine l'emporte si les deux diffèrent ; fourni, il doit être celui-là, sinon 422 (RG 3, RG 25) (s11).
+23. Réservation pile au TTL non expirée (expiration stricte) (intégration expiration).
+24. `expirer` → `{ liberees, references, echecs }` (intégration cumuls et concurrence).
+25. Confirmation `REUSSIE` après expiration : montant recompté une seule fois (intégration).
+26. Contrainte `CHECK` : compteurs jamais négatifs (intégration « invariant SQL »).
+27. Délai minimal limité au pays de la transaction (intégration « délai : limité au pays »).
 
 ## 13. Consignes aux agents IA
 - Lire ce fichier avant toute tâche ; en cas d'écart entre ce fichier et le code, le signaler au lieu de choisir.

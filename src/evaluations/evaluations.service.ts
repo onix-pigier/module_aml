@@ -5,7 +5,7 @@ import { AccumulationsService, type Compteur } from '../accumulations/accumulati
 import { clesCompteurs, type CibleCompteur } from '../accumulations/compteurs.js';
 import { cleTranche } from '../accumulations/tranche.js';
 import { Horloge } from '../common/horloge.js';
-import { dateFrancaise, normaliserNom } from '../common/identite.js';
+import { dateFrancaise, normaliserNom, normaliserPiece } from '../common/identite.js';
 import { versNombre } from '../common/taux.js';
 import { normaliserTelephone } from '../common/telephone.js';
 import { PrismaService, type Tx } from '../prisma/prisma.service.js';
@@ -44,7 +44,15 @@ interface PartieListee {
   partie: string; // « TELEPHONE +225… », « AGENCE AG_… », « IDENTITE NOM PRENOM »
 }
 
-type RegleChargee = RegleMesurable;
+type RegleChargee = RegleMesurable & {
+  moment: 'AVANT' | 'APRES';
+  viser: { agenceCode: string }[];
+  encadrer: { partenaireCode: string }[];
+  concerner: { serviceCode: string }[];
+};
+type RegleListeNoire = { code: string; famille: string; intitule: string };
+
+const LONGUEUR_TELEPHONE = 15;
 
 const NATURES_PAR_TYPE: Record<TypeService, readonly string[]> = {
   PAYIN: ['CASHOUT', 'PAIEMENT_MARCHAND'],
@@ -113,9 +121,13 @@ export class EvaluationsService {
     // Niveau 1 (hors verrou) : 422 sans rien enregistrer.
     const ctx = await this.verifier(demande, empreinte);
     const instant = this.horloge.maintenant();
-    // Niveau 2 et chargement des règles (hors verrou, AGENTS.md §12 « conditions d'usage »).
-    const listees = await this.partiesListees(ctx);
-    const reglesDuPays = listees.length > 0 ? [] : await this.reglesDuPays(ctx.paysCode);
+    // Niveau 2 et chargement des règles (hors verrou, AGENTS.md §12 « conditions d'usage ») ; la
+    // liste noire est relue sous le verrou des compteurs avant toute mesure (appliquerRegles).
+    const [listees, reglesDuPays, regleListeNoire] = await Promise.all([
+      this.partiesListees(this.prisma, ctx),
+      this.reglesDuPays(ctx.paysCode),
+      this.regleListeNoire(ctx.paysCode),
+    ]);
     const references = simulation ? referencesDeSimulation() : { reference: demande.reference, cle: demande.cleIdempotence };
 
     try {
@@ -124,8 +136,8 @@ export class EvaluationsService {
       return await this.prisma.enTransaction(async (tx) => {
         const reponse =
           listees.length > 0
-            ? await this.bloquerPartiesListees(tx, ctx, references, instant, listees)
-            : await this.appliquerRegles(tx, ctx, references, instant, reglesDuPays);
+            ? await this.bloquerPartiesListees(tx, ctx, references, instant, listees, regleListeNoire)
+            : await this.appliquerRegles(tx, ctx, references, instant, reglesDuPays, regleListeNoire);
         if (simulation) throw new AnnulationSimulation({ ...reponse, reference: demande.reference, alertes: [] });
         return reponse;
       });
@@ -186,7 +198,8 @@ export class EvaluationsService {
     const telephone = (saisie: string | undefined, role: string) => {
       if (saisie === undefined) return null;
       const e164 = normaliserTelephone(saisie, pays.code);
-      if (!e164) throw invalide(`Numéro de ${role} invalide`);
+      // E.164 admet 15 chiffres (16 caractères) ; le MLD stocke 15 caractères (numOrig, valCib, tel_LN).
+      if (!e164 || e164.length > LONGUEUR_TELEPHONE) throw invalide(`Numéro de ${role} invalide`);
       return e164;
     };
     const numeroOrigine = telephone(demande.numeroOrigine, 'origine');
@@ -203,25 +216,34 @@ export class EvaluationsService {
       throw invalide('Au moins un numéro ou une agence est requis');
     }
 
-    // Partenaire (RG 3, RG 25) : déduit de l'agence ; fourni, il doit correspondre.
-    const partenairesDesAgences = [agences.origine, agences.destination].filter((a): a is Agence => a !== null).map((a) => a.partenaireCode);
-    let partenaireCode = agences.origine?.partenaireCode ?? agences.destination?.partenaireCode ?? null;
-    if (demande.partenaireCode !== undefined) {
-      if (partenairesDesAgences.length > 0 && !partenairesDesAgences.includes(demande.partenaireCode)) {
-        throw invalide("Le partenaire ne correspond pas à l'agence (RG 25)");
-      }
-      partenaireCode = demande.partenaireCode;
+    // Partenaire (RG 3, RG 25, AGENTS.md §12 choix 22) : celui de l'agence d'origine, sinon de
+    // destination ; l'origine l'emporte si les deux diffèrent. Fourni, il doit être celui-là.
+    const partenaireDeduit = agences.origine?.partenaireCode ?? agences.destination?.partenaireCode ?? null;
+    if (demande.partenaireCode !== undefined && partenaireDeduit !== null && demande.partenaireCode !== partenaireDeduit) {
+      throw invalide("Le partenaire ne correspond pas à l'agence (RG 25)");
     }
-    if (partenaireCode !== null) {
-      const partenaire = await this.prisma.partenaireReseau.findUnique({ where: { code: partenaireCode } });
-      if (!partenaire || partenaire.statut !== 'ACTIF') throw invalide('Partenaire inconnu ou inactif');
+    const partenaireCode = partenaireDeduit ?? demande.partenaireCode ?? null;
+    // Le partenaire retenu et celui de chaque agence présente doivent exister et être actifs.
+    const partenairesAControler = uniques([partenaireCode, agences.origine?.partenaireCode, agences.destination?.partenaireCode]);
+    if (partenairesAControler.length > 0) {
+      const actifs = await this.prisma.partenaireReseau.findMany({ where: { code: { in: partenairesAControler }, statut: 'ACTIF' }, select: { code: true } });
+      if (actifs.length !== partenairesAControler.length) throw invalide('Partenaire inconnu ou inactif');
     }
 
     let identite: IdentiteNormalisee | null = null;
     if (demande.identiteDeclaree) {
       const { nom, prenom, dateNaissance, lieuNaissance, numeroPiece } = demande.identiteDeclaree;
-      identite = { nom: normaliserNom(nom), prenom: normaliserNom(prenom), dateNaissance, lieuNaissance, numeroPiece };
+      identite = {
+        nom: normaliserNom(nom),
+        prenom: normaliserNom(prenom),
+        dateNaissance,
+        lieuNaissance,
+        numeroPiece: numeroPiece === undefined ? undefined : normaliserPiece(numeroPiece),
+      };
       if (!identite.nom || !identite.prenom) throw invalide('Identité déclarée : nom et prénom doivent contenir des lettres');
+      // La décomposition NFKD peut allonger un nom (ligatures) : bornes du MLD (nom_LN 50, pren_LN 50).
+      if (identite.nom.length > 50 || identite.prenom.length > 50) throw invalide('Identité déclarée : nom ou prénom trop long');
+      if (identite.numeroPiece === '') throw invalide('Identité déclarée : numéro de pièce sans lettre ni chiffre');
     }
 
     return {
@@ -247,7 +269,7 @@ export class EvaluationsService {
    * (nom + prénom + date de naissance normalisés, ou numéro de pièce). Une inscription dont la
    * levée est seulement demandée reste active. Portée : tous services ou le service de la transaction.
    */
-  private async partiesListees(ctx: ContexteEvaluation): Promise<PartieListee[]> {
+  private async partiesListees(client: Tx | PrismaService, ctx: ContexteEvaluation): Promise<PartieListee[]> {
     const telephones = uniques([ctx.numeroOrigine, ctx.numeroDestination]);
     const agences = uniques([ctx.agences.origine?.code ?? null, ctx.agences.destination?.code ?? null]);
     const criteres: object[] = [];
@@ -262,7 +284,7 @@ export class EvaluationsService {
       });
       if (ctx.identite.numeroPiece) criteres.push({ typeCible: 'IDENTITE', numeroPiece: ctx.identite.numeroPiece });
     }
-    const inscriptions = await this.prisma.listeNoire.findMany({
+    const inscriptions = await client.listeNoire.findMany({
       where: {
         statut: { in: ['ACTIVE', 'LEVEE_DEMANDEE'] },
         OR: criteres,
@@ -288,10 +310,9 @@ export class EvaluationsService {
     refs: { reference: string; cle: string },
     instant: Date,
     listees: PartieListee[],
+    regle: RegleListeNoire | null,
   ): Promise<ReponseEvaluation> {
-    const regle = await tx.regleAml.findFirst({
-      where: { paysCode: ctx.paysCode, statut: 'ACTIF', cible: null, code: { startsWith: 'R_LISTE_NOIRE' } },
-    });
+    // Configuration incomplète : erreur (500), jamais d'autorisation.
     if (!regle) throw new Error(`règle technique de liste noire absente pour ${ctx.paysCode} (RG 22)`);
 
     const decision = decider([], true);
@@ -316,7 +337,8 @@ export class EvaluationsService {
       });
       alertes.push({ numero: alerte.numero, consequence: 'BLOCAGE', motif, listeNoire: inscription.numero });
     }
-    return this.finaliser(tx, ctx, refs, decision, listees.map(() => controle), alertes, []);
+    // Un seul contrôle R_LISTE_NOIRE, quel que soit le nombre d'inscriptions (une alerte par inscription).
+    return this.finaliser(tx, ctx, refs, decision, [controle], alertes, []);
   }
 
   // --- Niveaux 3, 4 et 5 ---------------------------------------------------------
@@ -326,7 +348,8 @@ export class EvaluationsService {
     ctx: ContexteEvaluation,
     refs: { reference: string; cle: string },
     instant: Date,
-    reglesDuPays: Awaited<ReturnType<EvaluationsService['reglesDuPays']>>,
+    reglesDuPays: RegleChargee[],
+    regleListeNoire: RegleListeNoire | null,
   ): Promise<ReponseEvaluation> {
     const regles = this.reglesApplicables(ctx, reglesDuPays);
 
@@ -345,6 +368,14 @@ export class EvaluationsService {
     if (refs.cle === ctx.demande.cleIdempotence) {
       const rejeu = await this.rejeuOuConflit(tx, ctx.demande, ctx.empreinte);
       if (rejeu) return rejeu;
+    }
+
+    // Liste noire relue sous le verrou (revue du module 4, M2) : une inscription validée pendant
+    // notre attente par une évaluation concurrente du même téléphone ou de la même agence (BANNIR)
+    // est vue ici, en READ COMMITTED. Limite : l'identité seule n'a pas de compteur, donc pas de verrou.
+    const listeesSousVerrou = await this.partiesListees(tx, ctx);
+    if (listeesSousVerrou.length > 0) {
+      return this.bloquerPartiesListees(tx, ctx, refs, instant, listeesSousVerrou, regleListeNoire);
     }
 
     const parCle = new Map(compteurs.map((c) => [cleTexte(c.typeCible, c.valeurCible, c.perimetre, c.periode, c.tranche), c]));
@@ -482,10 +513,19 @@ export class EvaluationsService {
 
   // --- Règles ------------------------------------------------------------------
 
+  /** Règles actives du pays, tous moments (les compteurs PARTENAIRE en dépendent, §12) ; seules les règles AVANT sont appliquées. */
   private reglesDuPays(paysCode: string) {
     return this.prisma.regleAml.findMany({
-      where: { paysCode, statut: 'ACTIF', moment: 'AVANT' },
+      where: { paysCode, statut: 'ACTIF' },
       include: { concerner: true, viser: true, encadrer: true },
+    });
+  }
+
+  /** Règle technique d'alerte sur partie listée (RG 22) : règle active du pays, sans cible, code préfixé. */
+  private regleListeNoire(paysCode: string) {
+    return this.prisma.regleAml.findFirst({
+      where: { paysCode, statut: 'ACTIF', cible: null, code: { startsWith: 'R_LISTE_NOIRE' } },
+      orderBy: { code: 'asc' },
     });
   }
 
@@ -495,9 +535,10 @@ export class EvaluationsService {
    * (ENCADRER : aucune ligne = tous). Les règles techniques sans mesure (liste noire) sont exclues.
    * Ordre : réglementaires puis internes, puis par code.
    */
-  private reglesApplicables(ctx: ContexteEvaluation, regles: Awaited<ReturnType<EvaluationsService['reglesDuPays']>>): RegleChargee[] {
+  private reglesApplicables(ctx: ContexteEvaluation, regles: RegleChargee[]): RegleChargee[] {
     const agences = uniques([ctx.agences.origine?.code ?? null, ctx.agences.destination?.code ?? null]);
     return regles
+      .filter((r) => r.moment === 'AVANT') // règles APRÈS : modélisées, non appliquées en V1
       .filter((r) => r.nbMax !== null || r.cumulMax !== null || r.montantMax !== null || r.serieMax !== null || r.delaiSecondes !== null)
       .filter((r) => r.concerner.some((c) => c.serviceCode === ctx.serviceCode))
       .filter((r) => r.perimetre === 'TOUS' || r.perimetre === ctx.typeService)
@@ -515,8 +556,15 @@ export class EvaluationsService {
     switch (regle.cible) {
       case 'TELEPHONE':
         return avec('TELEPHONE', [ctx.numeroOrigine, ctx.numeroDestination]);
-      case 'AGENCE':
-        return avec('AGENCE', [ctx.agences.origine?.code ?? null, ctx.agences.destination?.code ?? null]);
+      case 'AGENCE': {
+        // Seules les agences visées (VISER) et rattachées à un partenaire encadré (ENCADRER) sont
+        // mesurées : une agence non visée présente dans la même transaction ne l'est pas (revue M1).
+        const agences = [ctx.agences.origine, ctx.agences.destination]
+          .filter((a): a is Agence => a !== null)
+          .filter((a) => regle.viser.length === 0 || regle.viser.some((v) => v.agenceCode === a.code))
+          .filter((a) => regle.encadrer.length === 0 || regle.encadrer.some((e) => e.partenaireCode === a.partenaireCode));
+        return avec('AGENCE', agences.map((a) => a.code));
+      }
       case 'PARTENAIRE':
         return avec('PARTENAIRE', [ctx.partenaireCode]);
       default:

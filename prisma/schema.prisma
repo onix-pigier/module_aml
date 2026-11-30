@@ -227,7 +227,7 @@ model Transaction {
   // AJOUT — heure serveur (UTC) de l'évaluation : tranche, délai minimal, expiration (AGENTS.md §12)
   dateEvaluation DateTime @default(now()) @map("dateEval_Trans") @db.Timestamptz(3)
   // AJOUT — réponse 200 figée, rejouée à l'identique (idempotence, GET /transactions/{reference})
-  reponse        Json     @map("reponse_Trans") // détail complet des mesures (EVALUER n'en garde qu'une par règle)
+  reponse        Json     @map("reponse_Trans") @db.Json // json (pas jsonb) : rejeu à l'identique, ordre des clés conservé
 
   service    Service           @relation(fields: [serviceCode], references: [code])
   partenaire PartenaireReseau? @relation(fields: [partenaireCode], references: [code])

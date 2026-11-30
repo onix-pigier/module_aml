@@ -14,7 +14,7 @@ export interface Env {
   DB_TX_TIMEOUT_MS: number;
   /** Attente maximale d'un verrou de ligne (ms) : au-delà, erreur → 503, jamais d'autorisation. */
   DB_LOCK_TIMEOUT_MS: number;
-  /** Durée de vie d'une réservation provisoire avant expiration (s). [à confirmer] */
+  /** Durée de vie d'une réservation provisoire avant expiration (s). [validé] 900 s : surcompter vaut mieux que sous-compter. */
   RESERVATION_TTL_SECONDES: number;
 }
 

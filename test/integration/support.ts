@@ -87,11 +87,14 @@ export async function sousVerrouTenu<T>(
   valeurCible: string,
   attendues: number,
   operations: () => Promise<T>[],
+  /** Exécuté pendant que les opérations attendent le verrou (après leurs lectures hors verrou). */
+  pendant?: () => Promise<unknown>,
 ): Promise<PromiseSettledResult<T>[]> {
   const bloqueur = await bloquer(prisma, valeurCible);
   const enCours = Promise.allSettled(operations());
   try {
     await attendreBloquees(prisma, bloqueur.pid, attendues);
+    await pendant?.();
   } finally {
     await bloqueur.relacher();
   }

@@ -78,7 +78,8 @@ export function mesurer(regle: RegleMesurable, cible: CibleMesuree, ctx: Context
         regle,
         cible,
         type: 'DELAI',
-        valeurMesuree: BigInt(Math.floor(ecartMs / 1000)),
+        // Écart négatif (instant capturé avant l'attente du verrou) : violation, affiché 0 (revue M4, L9).
+        valeurMesuree: BigInt(Math.max(0, Math.floor(ecartMs / 1000))),
         seuil: BigInt(regle.delaiSecondes),
         taux: null,
         violee: ecartMs < regle.delaiSecondes * 1000,
