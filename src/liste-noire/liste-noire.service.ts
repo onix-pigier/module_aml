@@ -28,6 +28,7 @@ export interface InscriptionReponse {
   dateInscription: string;
   statut: ListeNoire['statut'];
   validationLevee: string | null;
+  dateLevee: string | null;
 }
 
 /**
@@ -108,7 +109,7 @@ export class ListeNoireService {
     }
     const { count } = await this.prisma.listeNoire.updateMany({
       where: { numero, statut: 'LEVEE_DEMANDEE', validationLevee: demandeur },
-      data: { statut: 'LEVEE', validationLevee: `${demandeur} / ${validateur}` },
+      data: { statut: 'LEVEE', validationLevee: `${demandeur} / ${validateur}`, dateLevee: this.horloge.maintenant() },
     });
     if (count === 0) throw new ConflictException("L'inscription a changé pendant la validation");
     return versReponse(await this.trouver(numero));
@@ -171,6 +172,7 @@ function versReponse(ln: ListeNoire): InscriptionReponse {
     dateInscription: ln.dateInscription.toISOString(),
     statut: ln.statut,
     validationLevee: ln.validationLevee,
+    dateLevee: ln.dateLevee?.toISOString() ?? null,
   };
 }
 

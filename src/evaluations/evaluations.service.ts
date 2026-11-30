@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, Logger, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, NotFoundException, type OnApplicationBootstrap, UnprocessableEntityException } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import type { Agence, ListeNoire, TypeCible, TypeService } from '../generated/prisma/client.js';
 import { AccumulationsService, type Compteur } from '../accumulations/accumulations.service.js';
@@ -85,7 +85,7 @@ class AnnulationSimulation extends Error {
  * Une erreur technique remonte (500 / 503) : jamais d'autorisation implicite.
  */
 @Injectable()
-export class EvaluationsService {
+export class EvaluationsService implements OnApplicationBootstrap {
   private readonly logger = new Logger(EvaluationsService.name);
 
   constructor(
@@ -93,6 +93,27 @@ export class EvaluationsService {
     private readonly horloge: Horloge,
     private readonly accumulations: AccumulationsService,
   ) {}
+
+  /**
+   * Configuration (RG 22) : tout pays actif doit avoir sa règle technique de liste noire, sinon une
+   * partie listée de ce pays produirait une erreur au lieu d'un verdict. Démarrage refusé, avec les
+   * pays en cause. Une modification ultérieure en base reste couverte par le 500 explicite
+   * de `bloquerPartiesListees` (jamais d'autorisation).
+   */
+  async onApplicationBootstrap(): Promise<void> {
+    const incomplets = await this.prisma.pays.findMany({
+      where: { statut: 'ACTIF', regles: { none: CRITERE_REGLE_LISTE_NOIRE } },
+      select: { code: true },
+      orderBy: { code: 'asc' },
+    });
+    if (incomplets.length > 0) {
+      const codes = incomplets.map((p) => p.code);
+      throw new Error(
+        `Pays actifs sans règle technique de liste noire (RG 22) : ${codes.join(', ')}. ` +
+          `Créer une règle active sans cible dont le code commence par R_LISTE_NOIRE (ex. R_LISTE_NOIRE_${codes[0]}) : voir docs/ajouter-un-pays.md`,
+      );
+    }
+  }
 
   evaluer(demande: DemandeEvaluation): Promise<ReponseEvaluation> {
     return this.executer(demande, false);
@@ -496,7 +517,7 @@ export class EvaluationsService {
    */
   private async inscrire(tx: Tx, ctx: ContexteEvaluation, m: Mesure, motif: string, instant: Date): Promise<string> {
     // Verrou de la cible déjà pris par `alerter`.
-    const existante = await inscriptionCouvrante(tx, cibleDeMesure(m), null);
+    const existante = await inscriptionCouvrante(tx, cibleDeMesure(m), null, ['ACTIVE']);
     if (existante) return existante.numero;
     const inscription = await tx.listeNoire.create({
       data: {
@@ -516,7 +537,7 @@ export class EvaluationsService {
   private async inscrireIdentite(tx: Tx, identite: IdentiteNormalisee, m: Mesure, motif: string, instant: Date): Promise<void> {
     const date = dateFrancaise(identite.dateNaissance);
     // Verrou de l'identité déjà pris par `alerter`.
-    if (await inscriptionCouvrante(tx, cibleIdentite(identite), null)) return;
+    if (await inscriptionCouvrante(tx, cibleIdentite(identite), null, ['ACTIVE'])) return;
     await tx.listeNoire.create({
       data: {
         typeCible: 'IDENTITE',
@@ -545,7 +566,7 @@ export class EvaluationsService {
   /** Règle technique d'alerte sur partie listée (RG 22) : règle active du pays, sans cible, code préfixé. */
   private regleListeNoire(paysCode: string) {
     return this.prisma.regleAml.findFirst({
-      where: { paysCode, statut: 'ACTIF', cible: null, code: { startsWith: 'R_LISTE_NOIRE' } },
+      where: { paysCode, ...CRITERE_REGLE_LISTE_NOIRE },
       orderBy: { code: 'asc' },
     });
   }
@@ -706,3 +727,6 @@ function cibleIdentite(identite: IdentiteNormalisee): CibleInscription {
     numeroPiece: identite.numeroPiece ?? null,
   };
 }
+
+/** Règle technique de liste noire d'un pays (RG 22) : active, sans cible, code préfixé R_LISTE_NOIRE. */
+const CRITERE_REGLE_LISTE_NOIRE = { statut: 'ACTIF', cible: null, code: { startsWith: 'R_LISTE_NOIRE' } } as const;

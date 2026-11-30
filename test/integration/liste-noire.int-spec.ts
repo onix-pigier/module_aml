@@ -2,6 +2,7 @@
 // bannissement automatique concurrent, filtres de consultation (AGENTS.md §9, §12 module 6).
 import { conformite, demarrerApp, plateforme, remettreAZero, type Recette } from '../recette/support/app.js';
 import { demande, numeroCI } from '../recette/support/donnees.js';
+import { inscriptionCouvrante } from '../../src/liste-noire/inscriptions.js';
 
 describe('Liste noire : inscriptions, doublons et consultation', () => {
   let r: Recette;
@@ -65,6 +66,18 @@ describe('Liste noire : inscriptions, doublons et consultation', () => {
     await alice().post(`/aml/v1/liste-noire/${ins.body.numero}/levee/demande`).expect(200);
     await conformite(r.app, 'agent.bob').post(`/aml/v1/liste-noire/${ins.body.numero}/levee/validation`).expect(200);
     await alice().post('/aml/v1/liste-noire', { typeCible: 'TELEPHONE', telephone: tel, cause: 'récidive' }).expect(201);
+  });
+
+  it('levée demandée : bloque encore une inscription manuelle (409), mais n’est pas reprise par un bannissement automatique', async () => {
+    const tel = numeroCI().e164;
+    const ins = await alice().post('/aml/v1/liste-noire', { typeCible: 'TELEPHONE', telephone: tel, cause: 'x' }).expect(201);
+    await alice().post(`/aml/v1/liste-noire/${ins.body.numero}/levee/demande`).expect(200);
+    await alice().post('/aml/v1/liste-noire', { typeCible: 'TELEPHONE', telephone: tel, cause: 'x' }).expect(409);
+    const cible = { typeCible: 'TELEPHONE' as const, telephone: tel };
+    await r.prisma.enTransaction(async (tx) => {
+      expect((await inscriptionCouvrante(tx, cible, null))?.numero).toBe(ins.body.numero);
+      expect(await inscriptionCouvrante(tx, cible, null, ['ACTIVE'])).toBeNull();
+    });
   });
 
   it('8 inscriptions simultanées du même numéro : une seule ligne (201), les autres 409', async () => {

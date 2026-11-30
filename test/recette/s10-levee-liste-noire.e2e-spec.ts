@@ -47,7 +47,7 @@ describe('Scénario 10 — Levée de liste noire en double validation', () => {
 
   it('étape 1 : demande de levée par agent.alice', async () => {
     const res = await conformite(r.app, 'agent.alice').post(`/aml/v1/liste-noire/${numero}/levee/demande`).expect(200);
-    expect(res.body).toMatchObject({ numero, statut: 'LEVEE_DEMANDEE', validationLevee: 'agent.alice' });
+    expect(res.body).toMatchObject({ numero, statut: 'LEVEE_DEMANDEE', validationLevee: 'agent.alice', dateLevee: null });
   });
 
   it('étape 2 par le demandeur lui-même : refusée (422), l’inscription reste en attente', async () => {
@@ -58,7 +58,8 @@ describe('Scénario 10 — Levée de liste noire en double validation', () => {
 
   it('étape 2 par un second validateur : inscription levée, auteurs tracés', async () => {
     const res = await conformite(r.app, 'agent.bob').post(`/aml/v1/liste-noire/${numero}/levee/validation`).expect(200);
-    expect(res.body).toMatchObject({ numero, statut: 'LEVEE', validationLevee: 'agent.alice / agent.bob' });
+    // Tableau 4 : la levée garde ses auteurs et sa date (horloge du module).
+    expect(res.body).toMatchObject({ numero, statut: 'LEVEE', validationLevee: 'agent.alice / agent.bob', dateLevee: r.horloge.maintenant().toISOString() });
   });
 
   it('après la levée, le numéro peut de nouveau transiger', async () => {
