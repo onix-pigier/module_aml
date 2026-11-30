@@ -1,4 +1,4 @@
-/ Interface /admin du service conformité (docs/api.md chap. V) : JavaScript sans framework.
+// Interface /admin du service conformité (docs/api.md chap. V) : JavaScript sans framework.
 // N'appelle que des routes existantes de l'API, avec la clé d'API et le nom de l'utilisateur :
 //   GET  /aml/v1/pays
 //   GET  /aml/v1/accumulations/cumuls
@@ -133,7 +133,11 @@ function afficherReinitialisation(resultat) {
     : 'Réinitialisation effectuée et tracée';
   const corps = $('table-reinit').tBodies[0];
   vider(corps, 5, resultat.compteurs.length === 0 ? 'Aucun compteur en cours pour cette cible : rien à réinitialiser.' : '');
-  for (const c of resultat.compteurs) {
+  const ordre = Object.keys(LIBELLES_PERIODE);
+  const compteurs = [...resultat.compteurs].sort(
+    (a, b) => a.perimetre.localeCompare(b.perimetre) || ordre.indexOf(a.periode) - ordre.indexOf(b.periode),
+  );
+  for (const c of compteurs) {
     const tr = corps.insertRow();
     cellule(tr, LIBELLES_PERIODE[c.periode] ?? c.periode);
     cellule(tr, c.tranche);

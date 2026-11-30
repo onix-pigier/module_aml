@@ -1,0 +1,57 @@
+# Recette rejouée à chaque push (AGENTS.md §3 et §11) : une fonctionnalité est terminée quand son
+# scénario passe ici. Base PostgreSQL 16 dédiée (aml_test), jamais une base de développement.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  recette:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: aml
+          POSTGRES_PASSWORD: aml_ci
+          POSTGRES_DB: aml_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aml -d aml_test"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://aml:aml_ci@127.0.0.1:5432/aml_test?schema=public
+      TEST_DATABASE_URL: postgresql://aml:aml_ci@127.0.0.1:5432/aml_test?schema=public
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx prisma generate
+      - name: Typage
+        run: npx tsc --noEmit -p tsconfig.json
+      - run: npm run lint
+      - name: Tests unitaires
+        run: npm test
+      - name: Construction (fichiers de /admin copiés dans dist)
+        run: npm run build && test -f dist/admin/public/index.html && test -f dist/admin/public/admin.js
+      - name: Recette e2e (16 scénarios) et intégration
+        run: npm run test:e2e
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construction de l'image Docker
+        run: docker build -t module-aml:ci .
