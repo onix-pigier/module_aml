@@ -4,10 +4,14 @@ import { Utilisateur } from '../auth/utilisateur.decorator.js';
 import { AccumulationsService, type ResultatExpiration } from './accumulations.service.js';
 import { CumulsService, type CumulsCible } from './cumuls.service.js';
 import { reinitialisationSchema, type Reinitialisation } from './reinitialisation.schema.js';
+import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { Reponses, UtilisateurConformite } from '../documentation/openapi.js';
 import { ReinitialisationService, type ReponseReinitialisation } from './reinitialisation.service.js';
 
 const TYPES_CIBLE: readonly TypeCible[] = ['TELEPHONE', 'AGENCE', 'PARTENAIRE'];
 
+@ApiTags('Accumulations')
+@UtilisateurConformite()
 @Controller('aml/v1/accumulations')
 export class AccumulationsController {
   constructor(
@@ -18,6 +22,8 @@ export class AccumulationsController {
   /** BF9, scénario 16 — route du service conformité : motif obligatoire (422), aperçu sans `confirmer: true`. */
   @Post('reinitialisation')
   @HttpCode(200)
+  @ApiOperation({ summary: 'Réinitialiser les accumulateurs', description: 'Motif obligatoire ; sans confirmer: true, aperçu avant / après seulement. Le confirmé est remis à zéro, les réservations provisoires restent comptées. Auteur = x-utilisateur.' })
+  @Reponses({ status: 200, description: '{ apercu, compteurs: [{ cible, perimetre, periode, tranche, avant, apres }] }' }, 400, 422)
   reinitialiser(
     @Utilisateur() utilisateur: string,
     @Body({ schema: reinitialisationSchema }) corps: Reinitialisation,
@@ -27,6 +33,11 @@ export class AccumulationsController {
 
   /** BF9 — route du service conformité : clé d'API + x-utilisateur. */
   @Get('cumuls')
+  @ApiOperation({ summary: "Cumuls d'une cible et reste avant plafond", description: 'Heure, jour, semaine, mois × PAYIN / PAYOUT / TOUS ; une entrée par plafond de règle active.' })
+  @ApiQuery({ name: 'paysCode', example: 'CI' })
+  @ApiQuery({ name: 'typeCible', enum: TYPES_CIBLE })
+  @ApiQuery({ name: 'valeurCible', description: 'Téléphone (national ou E.164), code agence ou code partenaire', example: '0505998877' })
+  @Reponses({ status: 200, description: '{ pays, devise, cible, periodes, regles }' }, 400, 422)
   consulter(
     @Utilisateur() _utilisateur: string,
     @Query('paysCode') paysCode: unknown,
@@ -46,6 +57,7 @@ export class AccumulationsController {
   }
 }
 
+@ApiTags('Accumulations')
 @Controller('aml/v1/reservations')
 export class ReservationsController {
   constructor(private readonly accumulations: AccumulationsService) {}
@@ -53,6 +65,8 @@ export class ReservationsController {
   /** Libère les réservations jamais confirmées (tâche planifiée, appelée par un ordonnanceur externe). */
   @Post('expirer')
   @HttpCode(200)
+  @ApiOperation({ summary: 'Libérer les réservations jamais confirmées', description: 'Appelée par un ordonnanceur externe.' })
+  @Reponses({ status: 200, description: '{ liberees, references, echecs }' })
   expirer(): Promise<ResultatExpiration> {
     return this.accumulations.expirer();
   }
