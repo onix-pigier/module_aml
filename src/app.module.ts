@@ -1,18 +1,24 @@
 import { Module } from '@nestjs/common';
-import { createObserveModule } from '@nestjs/observe';
-import { AppController } from './app.controller.js';
-import { AppService } from './app.service.js';
-import { PrismaModule } from './prisma/prisma.module.js';
+import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
-import { PrismaService } from './prisma/prisma.service.js';
+import { createObserveModule } from '@nestjs/observe';
+import { ApiKeyGuard } from './auth/api-key.guard.js';
+import { validerEnv } from './config/env.js';
+import { PrismaModule } from './prisma/prisma.module.js';
+import { ReferentielModule } from './referentiel/referentiel.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
 @Module({
-  imports: [ConfigModule.forRoot({
-      IsGlobal: true,
-})],
-  controllers: [AppController],
-  providers: [AppService, PrismaService],
+  imports: [
+    ConfigModule.forRoot({ isGlobal: true, validate: validerEnv }),
+    PrismaModule,
+    ReferentielModule,
+  ],
+  providers: [
+    // useExisting : le guard reste remplaçable dans les tests (overrideProvider).
+    ApiKeyGuard,
+    { provide: APP_GUARD, useExisting: ApiKeyGuard },
+  ],
 })
 export class AppModule {}

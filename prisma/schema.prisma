@@ -1,3 +1,7 @@
+// Traduction directe du MLD (docs/modele.md, chap. III §V-2).
+// Modèles Prisma aux noms lisibles, mappés sur les noms du MLD (@@map / @map).
+// Montants en BigInt : XOF et GNF n'ont pas de subdivision ; jamais de flottant.
+// Colonnes ajoutées au MLD (besoin validé, AGENTS.md §5) : marquées « AJOUT ».
 
 generator client {
   provider = "prisma-client"
@@ -9,16 +13,20 @@ datasource db {
 }
 
 // -----------------------------------------------------------------------------
-// Énumérations
+// Énumérations (valeurs du dictionnaire des données, sans accents : annexes 2 et 3)
 // -----------------------------------------------------------------------------
+
+enum Statut {
+  ACTIF
+  INACTIF
+}
 
 enum TypeService {
   PAYIN // paiement marchand, cashout
-  PAYOUT // cashin (dépôt sur compte client)
+  PAYOUT // cashin
 }
 
-/// Périmètre d'une règle ou d'un compteur : un type de service ou les deux.
-enum PerimetreService {
+enum Perimetre {
   PAYIN
   PAYOUT
   TOUS
@@ -30,18 +38,13 @@ enum NatureOperation {
   CASHIN // PAYOUT
 }
 
-enum Statut {
-  ACTIF
-  INACTIF
-}
-
 enum TypePartenaire {
   DISTRIBUTEUR
   B2B
 }
 
 enum StatutOperationnel {
-  EN_ATTENTE // verdict rendu, exécution non confirmée
+  EN_ATTENTE
   REUSSIE
   ECHOUEE
   ANNULEE
@@ -53,8 +56,8 @@ enum Verdict {
 }
 
 enum FamilleRegle {
-  REGLEMENTAIRE // règle communautaire (UMOA)
-  INTERNE // garde-fou propre à l'entreprise
+  REGLEMENTAIRE
+  INTERNE
 }
 
 enum MomentControle {
@@ -69,36 +72,15 @@ enum Periode {
   MOIS
 }
 
-enum ConsequenceRegle {
-  BLOQUER // blocage de la transaction seule
-  BANNIR // interdiction : blocage + inscription en liste noire
-}
-
-enum ResultatEvaluation {
-  CONFORME
-  VIOLEE
-}
-
 enum TypeCible {
   TELEPHONE
   AGENCE
   PARTENAIRE
 }
 
-enum RoleAgence {
-  ORIGINE
-  DESTINATION
-}
-
-enum EtatReservation {
-  PROVISOIRE
-  CONFIRMEE
-  LIBEREE // exécution échouée, annulée ou réservation expirée
-}
-
-enum NatureAlerte {
-  INTERDICTION
-  SEUIL
+enum ConsequenceRegle {
+  BLOQUER
+  BANNIR
 }
 
 enum ConsequenceAlerte {
@@ -106,6 +88,7 @@ enum ConsequenceAlerte {
   BANNISSEMENT
 }
 
+// [proposé] valeurs non fixées par le mémoire
 enum StatutTraitement {
   NOUVELLE
   EN_COURS
@@ -124,257 +107,229 @@ enum OrigineInscription {
   AUTOMATIQUE
 }
 
-enum PorteeListeNoire {
-  TOUS_SERVICES
-  UN_SERVICE
-}
-
 enum StatutListeNoire {
   ACTIVE
-  LEVEE_DEMANDEE // maker : levée demandée, en attente du checker
+  LEVEE_DEMANDEE
   LEVEE
 }
 
+enum RoleAgence {
+  ORIGINE
+  DESTINATION
+}
+
+enum EtatReservation {
+  PROVISOIRE
+  CONFIRMEE
+  LIBEREE
+}
+
+enum ResultatEvaluation {
+  CONFORME
+  VIOLEE
+}
+
+// -----------------------------------------------------------------------------
+// PAYS (code_Pays, lib_Pays, dev_Pays, stat_Pays)
+// -----------------------------------------------------------------------------
+
+model Pays {
+  code    String @id @map("code_Pays") @db.Char(2)
+  libelle String @map("lib_Pays") @db.VarChar(50)
+  devise  String @map("dev_Pays") @db.Char(3)
+  statut  Statut @default(ACTIF) @map("stat_Pays")
+
+  transactions  Transaction[]
+  regles        RegleAml[]
+  accumulations Accumulation[]
+
+  @@map("pays")
+}
+
+// -----------------------------------------------------------------------------
+// SERVICE (code_Serv, lib_Serv, type_Serv, regime_Serv, stat_Serv)
+// -----------------------------------------------------------------------------
 
 model Service {
-  code                String      @id // ex. ORANGE_CASHIN
-  libelle             String
-  typeService         TypeService
-  regimeReglementaire String
-  statut              Statut      @default(ACTIF)
+  code    String      @id @map("code_Serv") @db.VarChar(15)
+  libelle String      @map("lib_Serv") @db.VarChar(50)
+  type    TypeService @map("type_Serv")
+  regime  String      @map("regime_Serv") @db.VarChar(50)
+  statut  Statut      @default(ACTIF) @map("stat_Serv")
 
-  transactions      Transaction[] // RELEVER (0,N)
-  regles            RegleAml[]    @relation("Concerner") // CONCERNER (0,N)
-  inscriptionsListe ListeNoire[] // portée UN_SERVICE
+  transactions Transaction[]
+  concerner    Concerner[]
+  listeNoire   ListeNoire[]
 
   @@map("service")
 }
 
 // -----------------------------------------------------------------------------
-// PARTENAIRE RÉSEAU
+// PARTENAIRE_RESEAU (code_Part, type_Part, rais_Part, stat_Part)
 // -----------------------------------------------------------------------------
 
 model PartenaireReseau {
-  code          String         @id
-  type          TypePartenaire
-  raisonSociale String
-  statut        Statut         @default(ACTIF)
+  code          String         @id @map("code_Part") @db.VarChar(15)
+  type          TypePartenaire @map("type_Part")
+  raisonSociale String         @map("rais_Part") @db.VarChar(50)
+  statut        Statut         @default(ACTIF) @map("stat_Part")
 
-  agences      Agence[] // APPARTENIR (0,N)
-  transactions Transaction[] // BÉNÉFICIER (0,N)
-  regles       RegleAml[]    @relation("Encadrer") // ENCADRER (0,N)
+  agences      Agence[]
+  transactions Transaction[]
+  encadrer     Encadrer[]
 
   @@map("partenaire_reseau")
 }
 
 // -----------------------------------------------------------------------------
-// AGENCE
+// AGENCE (code_Ag, lib_Ag, stat_Ag, #code_Part)
 // -----------------------------------------------------------------------------
 
 model Agence {
-  code    String @id
-  libelle String
-  statut  Statut @default(ACTIF)
+  code           String @id @map("code_Ag") @db.VarChar(15)
+  libelle        String @map("lib_Ag") @db.VarChar(50)
+  statut         Statut @default(ACTIF) @map("stat_Ag")
+  partenaireCode String @map("code_Part") @db.VarChar(15)
 
-  // APPARTENIR : Agence (1,1) — Partenaire (0,N)
-  partenaireCode String
-  partenaire     PartenaireReseau @relation(fields: [partenaireCode], references: [code])
-
-  implications ImpliquerAgence[] // IMPLIQUER (0,N)
-  regles       RegleAml[]        @relation("Viser") // VISER (0,N)
+  partenaire PartenaireReseau @relation(fields: [partenaireCode], references: [code])
+  impliquer  Impliquer[]
+  viser      Viser[]
+  listeNoire ListeNoire[]
 
   @@index([partenaireCode])
   @@map("agence")
 }
 
 // -----------------------------------------------------------------------------
-// TRANSACTION
+// TRANSACTION (ref_Trans, nat_Trans, mont_Trans, dateH_Trans, numOrig_Trans,
+//   numDest_Trans, ident_Trans, statOp_Trans, verdict_Trans, score_Trans,
+//   #code_Serv, #code_Part, #code_Pays)
 // -----------------------------------------------------------------------------
 
 model Transaction {
-  reference       String          @id // référence fournie par la plateforme appelante
-  natureOperation NatureOperation
-  montant         Decimal         @db.Decimal(18, 2)
-  devise          String          @default("XOF") @db.Char(3)
-  dateHeure       DateTime
+  reference          String             @id @map("ref_Trans") @db.VarChar(30)
+  nature             NatureOperation    @map("nat_Trans")
+  montant            BigInt             @map("mont_Trans")
+  dateHeure          DateTime           @map("dateH_Trans") @db.Timestamptz(3) // déclarée par la plateforme
+  numeroOrigine      String?            @map("numOrig_Trans") @db.VarChar(15)
+  numeroDestination  String?            @map("numDest_Trans") @db.VarChar(15)
+  identite           String?            @map("ident_Trans") @db.Text
+  statutOperationnel StatutOperationnel @default(EN_ATTENTE) @map("statOp_Trans")
+  verdict            Verdict            @map("verdict_Trans")
+  score              Int                @default(0) @map("score_Trans") // sans borne haute (annexe 2 : 150)
+  serviceCode        String             @map("code_Serv") @db.VarChar(15)
+  partenaireCode     String?            @map("code_Part") @db.VarChar(15)
+  paysCode           String             @map("code_Pays") @db.Char(2)
 
-  numeroOrigine     String? // téléphone normalisé (+225…) ; absent si l'origine est une agence
-  numeroDestination String? // téléphone normalisé
+  // AJOUT — idempotence (AGENTS.md §9) : même clé + même empreinte = même réponse ; sinon 409
+  cleIdempotence String   @unique @map("cleIdem_Trans") @db.VarChar(64)
+  empreinte      String   @map("empreinte_Trans") @db.Char(64) // SHA-256 du contenu canonique
+  // AJOUT — heure serveur (UTC) de l'évaluation : tranche, délai minimal, expiration (AGENTS.md §12)
+  dateEvaluation DateTime @default(now()) @map("dateEval_Trans") @db.Timestamptz(3)
+  // AJOUT — réponse 200 figée, rejouée à l'identique (idempotence, GET /transactions/{reference})
+  reponse        Json     @map("reponse_Trans") // détail complet des mesures (EVALUER n'en garde qu'une par règle)
 
-  // Identité déclarée (facultative) : sert uniquement au rapprochement liste noire
-  nomDeclare        String?
-  prenomDeclare     String?
-  dateNaissanceDecl DateTime? @db.Date
-  lieuNaissanceDecl String?
+  service    Service           @relation(fields: [serviceCode], references: [code])
+  partenaire PartenaireReseau? @relation(fields: [partenaireCode], references: [code])
+  pays       Pays              @relation(fields: [paysCode], references: [code])
+  impliquer  Impliquer[]
+  alimenter  Alimenter[]
+  evaluer    Evaluer[]
+  alertes    Alerte[]
 
-  statutOperationnel StatutOperationnel @default(EN_ATTENTE)
-  verdict            Verdict
-  score              Int                @default(0) // taux de consommation du plafond le plus élevé (×100)
-
-  // Idempotence : même clé + même empreinte = même réponse ; même clé + autre empreinte = 409
-  cleIdempotence   String @unique
-  empreinteContenu String
-
-  creeLe      DateTime  @default(now())
-  confirmeeLe DateTime?
-
-  // RELEVER : Transaction (1,1) — Service (0,N)
-  serviceCode String
-  service     Service @relation(fields: [serviceCode], references: [code])
-
-  // BÉNÉFICIER : Transaction (0,1) — Partenaire (0,N)
-  partenaireBenefCode String?
-  partenaireBenef     PartenaireReseau? @relation(fields: [partenaireBenefCode], references: [code])
-
-  agences      ImpliquerAgence[] // IMPLIQUER (0,2)
-  evaluations  Evaluation[] // ÉVALUER (0,N)
-  reservations Reservation[] // ALIMENTER (0,N)
-  alertes      Alerte[] // GÉNÉRER (0,N)
-
-  @@index([numeroOrigine, dateHeure])
-  @@index([numeroDestination, dateHeure])
-  @@index([serviceCode, dateHeure])
-  @@index([verdict, dateHeure])
+  @@index([numeroOrigine, dateEvaluation])
+  @@index([numeroDestination, dateEvaluation])
+  @@index([verdict, dateEvaluation])
   @@map("transaction")
 }
 
-/// IMPLIQUER : Transaction (0,2) — Agence (0,N), attribut Rôle.
-/// Au plus une agence d'origine et une agence de destination par transaction.
-model ImpliquerAgence {
-  transactionRef String
-  role           RoleAgence
-  agenceCode     String
-
-  transaction Transaction @relation(fields: [transactionRef], references: [reference], onDelete: Cascade)
-  agence      Agence      @relation(fields: [agenceCode], references: [code])
-
-  @@id([transactionRef, role])
-  @@index([agenceCode])
-  @@map("impliquer_agence")
-}
-
 // -----------------------------------------------------------------------------
-// RÈGLE AML
+// REGLE_AML (code_Reg, fam_Reg, int_Reg, perim_Reg, moment_Reg, period_Reg,
+//   nbMax_Reg, cumMax_Reg, montMax_Reg, serie_Reg, delai_Reg, cible_Reg,
+//   conseq_Reg, seuilSig_Reg, stat_Reg, #code_Pays)
 // -----------------------------------------------------------------------------
 
 model RegleAml {
-  code            String           @id
-  version         Int              @default(1) // incrémentée à chaque modification de seuil
-  famille         FamilleRegle
-  intitule        String
-  typeServiceVise PerimetreService @default(TOUS)
-  momentControle  MomentControle   @default(AVANT)
-  periode         Periode? // null = règle unitaire (montant max par transaction)
+  code             String           @id @map("code_Reg") @db.VarChar(30)
+  famille          FamilleRegle     @map("fam_Reg")
+  intitule         String           @map("int_Reg") @db.VarChar(150)
+  perimetre        Perimetre        @map("perim_Reg")
+  moment           MomentControle   @default(AVANT) @map("moment_Reg")
+  periode          Periode?         @map("period_Reg") // null : contrôle unitaire (montant, délai)
+  nbMax            Int?             @map("nbMax_Reg")
+  cumulMax         BigInt?          @map("cumMax_Reg")
+  montantMax       BigInt?          @map("montMax_Reg")
+  serieMax         Int?             @map("serie_Reg")
+  delaiSecondes    Int?             @map("delai_Reg")
+  cible            TypeCible        @map("cible_Reg")
+  consequence      ConsequenceRegle @default(BLOQUER) @map("conseq_Reg")
+  seuilSignalement Int              @map("seuilSig_Reg")
+  statut           Statut           @default(ACTIF) @map("stat_Reg")
+  paysCode         String           @map("code_Pays") @db.Char(2)
 
-  nbMaxTransactions        Int?
-  montantCumuleMax         Decimal? @db.Decimal(18, 2)
-  montantMaxParTransaction Decimal? @db.Decimal(18, 2) // dont plafond PAYOUT
-  serieMontantsMax         Int? // nb max de montants identiques répétés sur la période
-  delaiMinimalSecondes     Int? // délai minimal entre deux transactions d'une même cible
+  pays      Pays        @relation(fields: [paysCode], references: [code])
+  concerner Concerner[]
+  encadrer  Encadrer[]
+  viser     Viser[]
+  comparer  Comparer[]
+  evaluer   Evaluer[]
+  alertes   Alerte[]
 
-  consequence           ConsequenceRegle @default(BLOQUER)
-  seuilSignalementScore Int              @default(70)
-  statut                Statut           @default(ACTIF)
-  creeLe                DateTime         @default(now())
-  modifieLe             DateTime         @updatedAt
-
-  services      Service[]          @relation("Concerner") // CONCERNER (1,N)
-  agences       Agence[]           @relation("Viser") // VISER (0,N)
-  partenaires   PartenaireReseau[] @relation("Encadrer") // ENCADRER (0,N)
-  accumulations Accumulation[]     @relation("Comparer") // COMPARER (0,N)
-  evaluations   Evaluation[] // ÉVALUER (0,N)
-  alertes       Alerte[] // DÉCLENCHER (0,N)
-
-  @@index([statut, typeServiceVise])
+  @@index([paysCode, statut])
   @@map("regle_aml")
 }
 
-/// ÉVALUER : Transaction (0,N) — Règle AML (0,N), attribut Résultat.
-model Evaluation {
-  transactionRef   String
-  regleCode        String
-  regleVersion     Int // version appliquée (traçabilité)
-  resultat         ResultatEvaluation
-  valeurMesuree    Decimal?           @db.Decimal(18, 2) // valeur après transaction
-  seuilApplique    Decimal?           @db.Decimal(18, 2)
-  tauxConsommation Int? // valeurMesuree / seuilApplique × 100
-  evalueeLe        DateTime           @default(now())
-
-  transaction Transaction @relation(fields: [transactionRef], references: [reference], onDelete: Cascade)
-  regle       RegleAml    @relation(fields: [regleCode], references: [code])
-
-  @@id([transactionRef, regleCode])
-  @@index([regleCode, resultat])
-  @@map("evaluation")
-}
-
 // -----------------------------------------------------------------------------
-// ACCUMULATION
+// ACCUMULATION (num_Acc, typeCib_Acc, valCib_Acc, perim_Acc, period_Acc,
+//   tranche_Acc, nbTrans_Acc, cumul_Acc, solde_Acc, serie_Acc, dateReinit_Acc,
+//   auteurReinit_Acc, motifReinit_Acc, #code_Pays)
 // -----------------------------------------------------------------------------
 
 model Accumulation {
-  numero         String           @id @default(cuid())
-  typeCible      TypeCible
-  valeurCible    String // téléphone normalisé, code agence ou code partenaire
-  perimetre      PerimetreService @default(TOUS)
-  periode        Periode
-  tranchePeriode String // HEURE 2026112610 · JOUR 20261126 · SEMAINE 2026-W48 · MOIS 202611
+  numero         String    @id @default(cuid()) @map("num_Acc") @db.VarChar(30)
+  typeCible      TypeCible @map("typeCib_Acc")
+  valeurCible    String    @map("valCib_Acc") @db.VarChar(15)
+  perimetre      Perimetre @map("perim_Acc")
+  periode        Periode   @map("period_Acc")
+  tranche        String    @map("tranche_Acc") @db.VarChar(10) // 2026112610 · 20261126 · 2026-W48 · 202611
+  nbTransactions Int       @default(0) @map("nbTrans_Acc")
+  cumul          BigInt    @default(0) @map("cumul_Acc")
+  solde          BigInt    @default(0) @map("solde_Acc") // PAYIN − PAYOUT, hors règles en V1
+  // Colonne du MLD conservée, mais PAS source de vérité : la série de montants identiques est
+  // calculée depuis TRANSACTION (non libérées, même cible, même tranche) sous le verrou.
+  serie          Json      @default("{}") @map("serie_Acc")
+  dateReinit     DateTime? @map("dateReinit_Acc") @db.Timestamptz(3)
+  auteurReinit   String?   @map("auteurReinit_Acc") @db.VarChar(50)
+  motifReinit    String?   @map("motifReinit_Acc") @db.VarChar(255)
+  paysCode       String    @map("code_Pays") @db.Char(2)
 
-  nbTransactions Int       @default(0)
-  montantCumule  Decimal   @default(0) @db.Decimal(18, 2)
-  soldeCalcule   Decimal   @default(0) @db.Decimal(18, 2) // PAYIN − PAYOUT ; calculé, non utilisé par les règles en V1
-  serieMontants  Json      @default("{}") // { "10000": 4, "25000": 1 } : occurrences par montant
-  derniereOpLe   DateTime? // pour la règle de délai minimal
+  pays      Pays        @relation(fields: [paysCode], references: [code])
+  alimenter Alimenter[]
+  comparer  Comparer[]
 
-  regles       RegleAml[]    @relation("Comparer") // COMPARER (0,N)
-  reservations Reservation[] // ALIMENTER (0,N)
-
-  @@unique([typeCible, valeurCible, perimetre, periode, tranchePeriode])
+  // Clé naturelle : cible de INSERT … ON CONFLICT et ordre de verrouillage (AGENTS.md §8, §12)
+  @@unique([paysCode, typeCible, valeurCible, perimetre, periode, tranche])
   @@map("accumulation")
 }
 
-/// ALIMENTER : Transaction (0,N) — Accumulation (0,N), attribut État de la réservation.
-/// Avant : PROVISOIRE (compteurs incrémentés). Après : CONFIRMEE, ou LIBEREE (compteurs décrémentés).
-model Reservation {
-  transactionRef  String
-  accumulationNum String
-  etat            EtatReservation @default(PROVISOIRE)
-  montant         Decimal         @db.Decimal(18, 2) // montant réservé, nécessaire pour libérer
-  expireLe        DateTime
-  creeLe          DateTime        @default(now())
-  modifieLe       DateTime        @updatedAt
-
-  transaction  Transaction  @relation(fields: [transactionRef], references: [reference], onDelete: Cascade)
-  accumulation Accumulation @relation(fields: [accumulationNum], references: [numero])
-
-  @@id([transactionRef, accumulationNum])
-  @@index([etat, expireLe])
-  @@map("reservation")
-}
-
 // -----------------------------------------------------------------------------
-// ALERTE (porte le blocage)
+// ALERTE (num_Al, dateH_Al, conseq_Al, motif_Al, statTrait_Al, #ref_Trans,
+//   #code_Reg, #num_LN)
 // -----------------------------------------------------------------------------
 
 model Alerte {
-  numero           String            @id @default(cuid())
-  dateHeure        DateTime          @default(now())
-  nature           NatureAlerte
-  consequence      ConsequenceAlerte
-  motif            String
-  statutTraitement StatutTraitement  @default(NOUVELLE)
+  numero           String            @id @default(cuid()) @map("num_Al") @db.VarChar(30)
+  dateHeure        DateTime          @default(now()) @map("dateH_Al") @db.Timestamptz(3)
+  consequence      ConsequenceAlerte @map("conseq_Al")
+  motif            String            @map("motif_Al") @db.VarChar(255)
+  statutTraitement StatutTraitement  @default(NOUVELLE) @map("statTrait_Al")
+  transactionRef   String            @map("ref_Trans") @db.VarChar(30)
+  regleCode        String            @map("code_Reg") @db.VarChar(30)
+  listeNoireNumero String?           @map("num_LN") @db.VarChar(30)
 
-  // GÉNÉRER : Alerte (1,1) — Transaction (0,N)
-  transactionRef String
-  transaction    Transaction @relation(fields: [transactionRef], references: [reference])
-
-  // DÉCLENCHER : Alerte (1,1) — Règle AML (0,N)
-  regleCode String
-  regle     RegleAml @relation(fields: [regleCode], references: [code])
-
-  // ENTRAÎNER : Alerte (0,1) — Liste noire (0,N)
-  listeNoireNum String?
-  listeNoire    ListeNoire? @relation(fields: [listeNoireNum], references: [numero])
+  transaction Transaction @relation(fields: [transactionRef], references: [reference])
+  regle       RegleAml    @relation(fields: [regleCode], references: [code])
+  listeNoire  ListeNoire? @relation(fields: [listeNoireNumero], references: [numero])
 
   @@index([transactionRef])
   @@index([statutTraitement, dateHeure])
@@ -382,40 +337,133 @@ model Alerte {
 }
 
 // -----------------------------------------------------------------------------
-// LISTE NOIRE
+// LISTE_NOIRE (num_LN, typeCib_LN, tel_LN, nom_LN, pren_LN, dateLieuN_LN,
+//   numPiece_LN, cause_LN, desc_LN, orig_LN, dateIns_LN, stat_LN, valLev_LN,
+//   #code_Serv, #code_Ag)
 // -----------------------------------------------------------------------------
 
 model ListeNoire {
-  numero          String              @id @default(cuid())
-  typeCible       TypeCibleListeNoire
-  telephone       String? // normalisé (+225…)
-  nom             String? // normalisé : majuscules, sans accents ni espaces superflus
-  prenom          String?
-  dateNaissance   DateTime?           @db.Date
-  lieuNaissance   String?
-  numeroPiece     String?
-  agenceCode      String? // si typeCible = AGENCE
-  cause           String
-  description     String?
-  origine         OrigineInscription
-  portee          PorteeListeNoire    @default(TOUS_SERVICES)
-  dateInscription DateTime            @default(now())
-  statut          StatutListeNoire    @default(ACTIVE)
+  numero            String              @id @default(cuid()) @map("num_LN") @db.VarChar(30)
+  typeCible         TypeCibleListeNoire @map("typeCib_LN")
+  telephone         String?             @map("tel_LN") @db.VarChar(15)
+  nom               String?             @map("nom_LN") @db.VarChar(50)
+  prenoms           String?             @map("pren_LN") @db.VarChar(50)
+  dateLieuNaissance String?             @map("dateLieuN_LN") @db.VarChar(60)
+  numeroPiece       String?             @map("numPiece_LN") @db.VarChar(20)
+  cause             String              @map("cause_LN") @db.VarChar(100)
+  description       String?             @map("desc_LN") @db.VarChar(255)
+  origine           OrigineInscription  @map("orig_LN")
+  dateInscription   DateTime            @default(now()) @map("dateIns_LN") @db.Timestamptz(3)
+  statut            StatutListeNoire    @default(ACTIVE) @map("stat_LN")
+  validationLevee   String?             @map("valLev_LN") @db.VarChar(50)
+  serviceCode       String?             @map("code_Serv") @db.VarChar(15) // null : tous services (RG 33)
+  agenceCode        String?             @map("code_Ag") @db.VarChar(15)
 
-  inscritPar       String // utilisateur ou "SYSTEME"
-  leveeDemandeePar String? // maker
-  leveeValideePar  String? // checker, distinct du maker
-  dateLevee        DateTime?
-
-  // Portée UN_SERVICE
-  serviceCode String?
-  service     Service? @relation(fields: [serviceCode], references: [code])
-
-  alertes Alerte[] // ENTRAÎNER (0,N)
+  service Service? @relation(fields: [serviceCode], references: [code])
+  agence  Agence?  @relation(fields: [agenceCode], references: [code])
+  alertes Alerte[]
 
   @@index([telephone, statut])
-  @@index([nom, prenom, dateNaissance, statut])
-  @@index([numeroPiece, statut])
+  @@index([nom, prenoms, statut])
   @@index([agenceCode, statut])
   @@map("liste_noire")
+}
+
+// -----------------------------------------------------------------------------
+// Associations
+// -----------------------------------------------------------------------------
+
+/// IMPLIQUER (#ref_Trans, #code_Ag, role_Imp) — RG 5 : au plus une agence par rôle
+model Impliquer {
+  transactionRef String     @map("ref_Trans") @db.VarChar(30)
+  agenceCode     String     @map("code_Ag") @db.VarChar(15)
+  role           RoleAgence @map("role_Imp")
+
+  transaction Transaction @relation(fields: [transactionRef], references: [reference], onDelete: Cascade)
+  agence      Agence      @relation(fields: [agenceCode], references: [code])
+
+  @@id([transactionRef, agenceCode])
+  @@unique([transactionRef, role])
+  @@index([agenceCode])
+  @@map("impliquer")
+}
+
+/// ALIMENTER (#ref_Trans, #num_Acc, etat_Res)
+model Alimenter {
+  transactionRef     String          @map("ref_Trans") @db.VarChar(30)
+  accumulationNumero String          @map("num_Acc") @db.VarChar(30)
+  etat               EtatReservation @default(PROVISOIRE) @map("etat_Res")
+
+  transaction  Transaction  @relation(fields: [transactionRef], references: [reference], onDelete: Cascade)
+  accumulation Accumulation @relation(fields: [accumulationNumero], references: [numero])
+
+  @@id([transactionRef, accumulationNumero])
+  @@index([accumulationNumero, etat])
+  @@map("alimenter")
+}
+
+/// EVALUER (#ref_Trans, #code_Reg, valMes_Eval, seuil_Eval, taux_Eval, result_Eval)
+/// Une ligne par règle : la mesure la plus consommée (détail complet dans TRANSACTION.reponse_Trans).
+model Evaluer {
+  transactionRef String             @map("ref_Trans") @db.VarChar(30)
+  regleCode      String             @map("code_Reg") @db.VarChar(30)
+  valeurMesuree  BigInt?            @map("valMes_Eval")
+  seuil          BigInt?            @map("seuil_Eval") // figé à la date
+  taux           Int?               @map("taux_Eval") // null pour le délai minimal
+  resultat       ResultatEvaluation @map("result_Eval")
+
+  transaction Transaction @relation(fields: [transactionRef], references: [reference], onDelete: Cascade)
+  regle       RegleAml    @relation(fields: [regleCode], references: [code])
+
+  @@id([transactionRef, regleCode])
+  @@index([regleCode, resultat])
+  @@map("evaluer")
+}
+
+/// CONCERNER (#code_Reg, #code_Serv)
+model Concerner {
+  regleCode   String @map("code_Reg") @db.VarChar(30)
+  serviceCode String @map("code_Serv") @db.VarChar(15)
+
+  regle   RegleAml @relation(fields: [regleCode], references: [code], onDelete: Cascade)
+  service Service  @relation(fields: [serviceCode], references: [code])
+
+  @@id([regleCode, serviceCode])
+  @@map("concerner")
+}
+
+/// ENCADRER (#code_Reg, #code_Part)
+model Encadrer {
+  regleCode      String @map("code_Reg") @db.VarChar(30)
+  partenaireCode String @map("code_Part") @db.VarChar(15)
+
+  regle      RegleAml         @relation(fields: [regleCode], references: [code], onDelete: Cascade)
+  partenaire PartenaireReseau @relation(fields: [partenaireCode], references: [code])
+
+  @@id([regleCode, partenaireCode])
+  @@map("encadrer")
+}
+
+/// VISER (#code_Reg, #code_Ag)
+model Viser {
+  regleCode  String @map("code_Reg") @db.VarChar(30)
+  agenceCode String @map("code_Ag") @db.VarChar(15)
+
+  regle  RegleAml @relation(fields: [regleCode], references: [code], onDelete: Cascade)
+  agence Agence   @relation(fields: [agenceCode], references: [code])
+
+  @@id([regleCode, agenceCode])
+  @@map("viser")
+}
+
+/// COMPARER (#code_Reg, #num_Acc)
+model Comparer {
+  regleCode          String @map("code_Reg") @db.VarChar(30)
+  accumulationNumero String @map("num_Acc") @db.VarChar(30)
+
+  regle        RegleAml     @relation(fields: [regleCode], references: [code], onDelete: Cascade)
+  accumulation Accumulation @relation(fields: [accumulationNumero], references: [numero], onDelete: Cascade)
+
+  @@id([regleCode, accumulationNumero])
+  @@map("comparer")
 }
