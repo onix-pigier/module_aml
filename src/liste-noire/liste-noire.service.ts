@@ -8,6 +8,8 @@ import type { FiltreListeNoire, Inscription } from './liste-noire.schema.js';
 
 const LONGUEUR_TELEPHONE = 15; // tel_LN
 const LIMITE_LISTE = 200;
+/** valLev_LN (MLD : 50 caractères) contient « demandeur / validateur » : 23 + 3 + 23 = 49. */
+export const LONGUEUR_NOM_LEVEE = 23;
 
 export interface InscriptionReponse {
   numero: string;
@@ -83,6 +85,7 @@ export class ListeNoireService {
 
   /** Étape 1 : une inscription ACTIVE passe à LEVEE_DEMANDEE ; le demandeur est tracé. */
   async demanderLevee(demandeur: string, numero: string): Promise<InscriptionReponse> {
+    verifierNomLevee(demandeur);
     const { count } = await this.prisma.listeNoire.updateMany({
       where: { numero, statut: 'ACTIVE' },
       data: { statut: 'LEVEE_DEMANDEE', validationLevee: demandeur },
@@ -96,6 +99,7 @@ export class ListeNoireService {
 
   /** Étape 2 : par un validateur distinct du demandeur (422 sinon) ; sans demande préalable = 409. */
   async validerLevee(validateur: string, numero: string): Promise<InscriptionReponse> {
+    verifierNomLevee(validateur);
     const ln = await this.trouver(numero);
     if (ln.statut !== 'LEVEE_DEMANDEE' || ln.validationLevee === null) {
       throw new ConflictException(`Validation impossible : l'inscription est ${ln.statut}`);
@@ -173,6 +177,15 @@ function versReponse(ln: ListeNoire): InscriptionReponse {
     statut: ln.statut,
     validationLevee: ln.validationLevee,
   };
+}
+
+/** Nom trop long pour tracer la levée dans valLev_LN (50 caractères) : 422, jamais de troncature. */
+function verifierNomLevee(nom: string): void {
+  if (nom.length > LONGUEUR_NOM_LEVEE) {
+    throw new UnprocessableEntityException(
+      `Levée : nom de l'utilisateur limité à ${LONGUEUR_NOM_LEVEE} caractères (valLev_LN = « demandeur / validateur », 50 caractères)`,
+    );
+  }
 }
 
 function tronquer(texte: string, max: number): string {

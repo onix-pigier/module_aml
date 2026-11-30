@@ -1,7 +1,7 @@
 import { BadRequestException, createParamDecorator, type ExecutionContext } from '@nestjs/common';
 import type { Request } from 'express';
 
-const LONGUEUR_MAX = 50; // auteurReinit_Acc, valLev_LN : 50 caractères
+const LONGUEUR_MAX = 50; // auteurReinit_Acc : 50 caractères (levée : 23, voir ListeNoireService)
 
 /**
  * Nom de l'utilisateur du service conformité (AGENTS.md §12, [validé]) : en-tête `x-utilisateur`,
