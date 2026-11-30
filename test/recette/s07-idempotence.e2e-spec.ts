@@ -49,12 +49,14 @@ describe('Scénario 7 — Idempotence (même clé rejouée)', () => {
     const num = numeroCI();
     const d = demande({ serviceCode: 'MTN_CASHOUT', montant: 30_000, numeroOrigine: num.national }, r.horloge.maintenant());
 
-    const reponses = await Promise.all([api.post('/aml/v1/evaluations', d), api.post('/aml/v1/evaluations', d)]);
+    const reponses = await Promise.all(Array.from({ length: 10 }, () => api.post('/aml/v1/evaluations', d)));
 
     for (const res of reponses) expect([200, 409]).toContain(res.status);
+    // Chaque 200 est la réponse figée du gagnant, jamais celle d'une évaluation perdante (§9).
+    const figee = (await api.get(`/aml/v1/transactions/${d.reference}`).expect(200)).body;
     const ok = reponses.filter((res) => res.status === 200);
     expect(ok.length).toBeGreaterThanOrEqual(1);
-    for (const res of ok) expect(res.body).toEqual(ok[0].body);
+    for (const res of ok) expect(res.body).toEqual(figee);
     expect(await r.prisma.transaction.count({ where: { reference: d.reference } })).toBe(1);
     // Les compteurs ne sont alimentés qu'une fois.
     const compteur = await r.prisma.accumulation.findFirstOrThrow({ where: { valeurCible: num.e164, periode: 'JOUR', perimetre: 'TOUS' } });

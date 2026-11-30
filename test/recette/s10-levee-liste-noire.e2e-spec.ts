@@ -26,7 +26,8 @@ describe('Scénario 10 — Levée de liste noire en double validation', () => {
 
     const ev = await plateforme(r.app).post('/aml/v1/evaluations', transaction()).expect(200);
     expect(ev.body).toMatchObject({ verdict: 'BLOQUEE', score: 100, niveau: 'DEPASSE' });
-    expect(motif(ev.body, 'R_LISTE_NOIRE_CI')).toBeDefined();
+    expect(motif(ev.body, 'R_LISTE_NOIRE_CI')).toMatchObject({ resultat: 'VIOLEE', valeurMesuree: null, seuil: null, taux: null });
+    expect(ev.body.motifs).toHaveLength(1);
   });
 
   it('les routes du service conformité exigent le nom de l’utilisateur', async () => {

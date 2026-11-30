@@ -56,6 +56,10 @@ describe('Interface /admin (e2e)', () => {
     await request(app.getHttpServer()).get(url).expect(404);
   });
 
+  it('URL mal encodée (%E0) : 400 par Express, jamais 500', async () => {
+    await request(app.getHttpServer()).get('/admin/%E0').expect(400);
+  });
+
   it("n'appelle que des routes existantes de l'API, qui exigent la clé d'API", async () => {
     const routes = [...readFileSync(CLIENT_API, 'utf8').matchAll(/['`](\/aml\/v1\/[a-z/-]+)/g)].map((m) => m[1]);
     expect(new Set(routes)).toEqual(new Set(['/aml/v1/pays', '/aml/v1/accumulations/cumuls', '/aml/v1/accumulations/reinitialisation']));

@@ -1,3 +1,5 @@
+> **Document obsolète**, conservé pour l'historique. Il ne fait plus foi : la référence est le mémoire extrait dans `specification.md`, `modele.md`, `api.md` et `recette.md`, et les arbitrages de `AGENTS.md` (voir l'en-tête de ce fichier).
+
 # Cahier des charges — Module AML transactionnel indépendant (V1)
 
 ## PARTIE I — PRÉSENTATION GÉNÉRALE ET CADRAGE DU PROJET
