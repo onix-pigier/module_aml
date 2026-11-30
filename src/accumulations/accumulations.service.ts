@@ -233,13 +233,19 @@ export class AccumulationsService {
    * (heure, jour, semaine et mois changent ensemble) ne partagent aucun compteur.
    */
   async derniereOperation(tx: Tx, paysCode: string, telephone: string): Promise<Date | null> {
+    // Une sous-requête par côté, parcourue à rebours sur les index (numOrig|numDest, dateEval) et
+    // arrêtée à la première transaction retenue : la durée sous verrou ne croît pas avec l'historique.
     const [{ derniere }] = await tx.$queryRaw<{ derniere: Date | null }[]>`
-      SELECT max(t."dateEval_Trans") AS derniere
-      FROM "transaction" t
-      WHERE (t."numOrig_Trans" = ${telephone} OR t."numDest_Trans" = ${telephone})
-        AND t."code_Pays" = ${paysCode}
-        AND t."verdict_Trans" = 'AUTORISEE'
-        AND EXISTS (SELECT 1 FROM alimenter a WHERE a."ref_Trans" = t."ref_Trans" AND a."etat_Res" <> 'LIBEREE')`;
+      SELECT GREATEST(
+        (SELECT t."dateEval_Trans" FROM "transaction" t
+          WHERE t."numOrig_Trans" = ${telephone} AND t."code_Pays" = ${paysCode} AND t."verdict_Trans" = 'AUTORISEE'
+            AND EXISTS (SELECT 1 FROM alimenter a WHERE a."ref_Trans" = t."ref_Trans" AND a."etat_Res" <> 'LIBEREE')
+          ORDER BY t."dateEval_Trans" DESC LIMIT 1),
+        (SELECT t."dateEval_Trans" FROM "transaction" t
+          WHERE t."numDest_Trans" = ${telephone} AND t."code_Pays" = ${paysCode} AND t."verdict_Trans" = 'AUTORISEE'
+            AND EXISTS (SELECT 1 FROM alimenter a WHERE a."ref_Trans" = t."ref_Trans" AND a."etat_Res" <> 'LIBEREE')
+          ORDER BY t."dateEval_Trans" DESC LIMIT 1)
+      ) AS derniere`;
     return derniere;
   }
 

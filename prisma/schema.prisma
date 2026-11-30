@@ -334,6 +334,7 @@ model Alerte {
 
   @@index([transactionRef])
   @@index([statutTraitement, dateHeure])
+  @@index([dateHeure])
   @@map("alerte")
 }
 
@@ -367,6 +368,7 @@ model ListeNoire {
   @@index([telephone, statut])
   @@index([nom, prenoms, statut])
   @@index([agenceCode, statut])
+  @@index([numeroPiece])
   @@map("liste_noire")
 }
 

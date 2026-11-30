@@ -4,6 +4,7 @@ import { Horloge } from '../common/horloge.js';
 import { dateFrancaise, normaliserNom, normaliserPiece } from '../common/identite.js';
 import { normaliserTelephone } from '../common/telephone.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { inscriptionCouvrante, verrouillerCibles, type CibleInscription } from './inscriptions.js';
 import type { FiltreListeNoire, Inscription } from './liste-noire.schema.js';
 
 const LONGUEUR_TELEPHONE = 15; // tel_LN
@@ -55,30 +56,27 @@ export class ListeNoireService {
       const service = await this.prisma.service.findUnique({ where: { code: demande.serviceCode } });
       if (!service) throw new UnprocessableEntityException('Service inconnu');
     }
-    const cible = await this.cible(demande);
+    const { cible, donnees } = await this.cible(demande);
 
-    // Une cible déjà inscrite (active ou levée demandée) sur une portée qui couvre celle-ci : 409.
-    const existante = await this.prisma.listeNoire.findFirst({
-      where: {
-        ...cible.recherche,
-        statut: { in: ['ACTIVE', 'LEVEE_DEMANDEE'] },
-        OR: [{ serviceCode: null }, { serviceCode: demande.serviceCode ?? null }],
-      },
-    });
-    if (existante) throw new ConflictException(`Cible déjà inscrite (inscription ${existante.numero})`);
-
-    const inscription = await this.prisma.listeNoire.create({
-      data: {
-        ...cible.donnees,
-        typeCible: demande.typeCible,
-        cause: demande.cause,
-        // Pas de colonne d'auteur pour une inscription (MLD) : l'auteur est tracé dans la description.
-        description: tronquer(`Inscription manuelle par ${auteur}${demande.description ? ` — ${demande.description}` : ''}`, 255),
-        origine: 'MANUELLE',
-        statut: 'ACTIVE',
-        serviceCode: demande.serviceCode ?? null,
-        dateInscription: this.horloge.maintenant(),
-      },
+    // Sous verrou de la cible : deux inscriptions simultanées (manuelles ou automatiques) ne créent
+    // jamais deux lignes. Une cible déjà inscrite sur une portée qui couvre celle-ci : 409.
+    const inscription = await this.prisma.enTransaction(async (tx) => {
+      await verrouillerCibles(tx, [cible]);
+      const existante = await inscriptionCouvrante(tx, cible, demande.serviceCode ?? null);
+      if (existante) throw new ConflictException(`Cible déjà inscrite (inscription ${existante.numero})`);
+      return tx.listeNoire.create({
+        data: {
+          ...donnees,
+          typeCible: demande.typeCible,
+          cause: demande.cause,
+          // Pas de colonne d'auteur pour une inscription (MLD) : l'auteur est tracé dans la description.
+          description: tronquer(`Inscription manuelle par ${auteur}${demande.description ? ` — ${demande.description}` : ''}`, 255),
+          origine: 'MANUELLE',
+          statut: 'ACTIVE',
+          serviceCode: demande.serviceCode ?? null,
+          dateInscription: this.horloge.maintenant(),
+        },
+      });
     });
     return versReponse(inscription);
   }
@@ -124,8 +122,8 @@ export class ListeNoireService {
     return ln;
   }
 
-  /** Cible normalisée comme à l'évaluation (E.164, identité NFKD) : colonnes et critère de doublon. */
-  private async cible(demande: Inscription): Promise<{ donnees: Partial<ListeNoire>; recherche: object }> {
+  /** Cible normalisée comme à l'évaluation (E.164, identité NFKD) : colonnes et cible de correspondance. */
+  private async cible(demande: Inscription): Promise<{ donnees: Partial<ListeNoire>; cible: CibleInscription }> {
     switch (demande.typeCible) {
       case 'TELEPHONE': {
         if (!demande.telephone.startsWith('+') && demande.paysCode === undefined) {
@@ -133,12 +131,12 @@ export class ListeNoireService {
         }
         const telephone = normaliserTelephone(demande.telephone, demande.paysCode ?? 'CI');
         if (!telephone || telephone.length > LONGUEUR_TELEPHONE) throw new UnprocessableEntityException('Numéro de téléphone invalide');
-        return { donnees: { telephone }, recherche: { typeCible: 'TELEPHONE', telephone } };
+        return { donnees: { telephone }, cible: { typeCible: 'TELEPHONE', telephone } };
       }
       case 'AGENCE': {
         const agence = await this.prisma.agence.findUnique({ where: { code: demande.agenceCode } });
         if (!agence) throw new UnprocessableEntityException('Agence inconnue');
-        return { donnees: { agenceCode: agence.code }, recherche: { typeCible: 'AGENCE', agenceCode: agence.code } };
+        return { donnees: { agenceCode: agence.code }, cible: { typeCible: 'AGENCE', agenceCode: agence.code } };
       }
       case 'IDENTITE': {
         const nom = normaliserNom(demande.nom);
@@ -149,10 +147,7 @@ export class ListeNoireService {
         const date = dateFrancaise(demande.dateNaissance);
         return {
           donnees: { nom, prenoms, dateLieuNaissance: demande.lieuNaissance ? `${date}, ${demande.lieuNaissance}` : date, numeroPiece },
-          recherche: {
-            typeCible: 'IDENTITE',
-            OR: [{ nom, prenoms, dateLieuNaissance: { startsWith: date } }, ...(numeroPiece ? [{ numeroPiece }] : [])],
-          },
+          cible: { typeCible: 'IDENTITE', nom, prenoms, date, numeroPiece },
         };
       }
     }
