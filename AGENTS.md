@@ -179,6 +179,18 @@ La recette remet les données transactionnelles à zéro avant de s'exécuter. L
 
 - Recette exécutée sur une base dédiée `aml_test` (jamais la base de développement `aml`) : `test/global-setup.ts` refuse toute base dont le nom ne contient pas « test ».
 
+**Module 3 — cumuls** (`src/accumulations/`)
+- [validé — exigence] Protocole de verrouillage commun : `INSERT … ON CONFLICT DO NOTHING` puis `SELECT … FOR UPDATE`, ordre de la clé naturelle comparée octet par octet (`::text COLLATE "C"` côté PostgreSQL, comparaison de code unité côté TypeScript ; valeurs ASCII imposées, ordre vérifié à chaque verrouillage) ; libération et confirmation verrouillent d'abord les compteurs puis changent l'état d'ALIMENTER par `UPDATE … WHERE etat = … RETURNING`.
+- [proposé] Invariant SQL `CHECK (nbTrans_Acc >= 0 AND cumul_Acc >= 0)` : une décrémentation en trop échoue au lieu de fausser un cumul. Le solde n'est pas contraint.
+- [proposé] Paramètres techniques (variables d'environnement, défauts) : `DB_POOL_MAX` 10, `DB_TX_MAX_WAIT_MS` 5000, `DB_TX_TIMEOUT_MS` 5000, `DB_LOCK_TIMEOUT_MS` 3000 (`SET LOCAL lock_timeout`, doit rester < timeout). Dépassement = erreur, jamais d'autorisation.
+- [proposé] `POST /aml/v1/reservations/expirer` → 200 `{ liberees, references }` ; déclenché par un ordonnanceur externe (pas de dépendance de planification ajoutée). Expiration mesurée sur `dateEval_Trans` avec `Horloge`.
+- [proposé] `GET /accumulations/cumuls` : `periodes` = 4 périodes × 3 périmètres (zéros si pas de compteur) ; `regles` = règles actives du pays, cible = typeCible, avec `cumMax` ou `nbMax` (une entrée par plafond) ; VISER / ENCADRER filtrent pour une agence ou un partenaire. Agence ou partenaire inconnu = 422. La consultation ne crée aucun compteur.
+- [proposé] Routes de consultation du service conformité avec `x-utilisateur` : `/accumulations/cumuls`, `/transactions-signalees`, `/alertes`, `/liste-noire`.
+- Exigence pour le module 4 : `dateEval_Trans` est écrit depuis `Horloge` (jamais le défaut `now()` de la base), sinon délai, tranches et expiration divergent dans la recette.
+
+**[à confirmer]**
+- `RESERVATION_TTL_SECONDES` : durée de vie d'une réservation provisoire avant expiration. Valeur provisoire : 900 s (15 min).
+
 **[à confirmer]** (relevés par la revue du module 2 ; les tests encodent l'hypothèse indiquée)
 - Série de montants : une transaction BLOQUEE n'a pas de réservation, donc ne compte pas dans la série (hypothèse retenue : « non libérées » = réservations PROVISOIRE ou CONFIRMEE). Aucun test ne tranche encore.
 - Délai minimal : écart exactement égal au délai (10 s) autorisé, par cohérence avec « violée si strictement » (§7) ? Non testé.

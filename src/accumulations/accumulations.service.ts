@@ -1,0 +1,252 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { randomBytes } from 'node:crypto';
+import { Prisma } from '../generated/prisma/client.js';
+import type { TypeService } from '../generated/prisma/enums.js';
+import { Horloge } from '../common/horloge.js';
+import type { Env } from '../config/env.js';
+import { PrismaService, type Tx } from '../prisma/prisma.service.js';
+import { comparerCles, trierCles, type CleCompteur } from './compteurs.js';
+
+/** Compteur verrouillé (SELECT … FOR UPDATE) dans la transaction courante. */
+export interface Compteur extends CleCompteur {
+  numero: string;
+  nbTransactions: number;
+  cumul: bigint;
+  solde: bigint;
+}
+
+export interface ResultatConfirmation {
+  /** Réservations PROVISOIRE passées à CONFIRMEE (compteurs inchangés). */
+  confirmees: number;
+  /** Réservations déjà LIBEREE (expirées) recomptées puis CONFIRMEE (AGENTS.md §12). */
+  recomptees: number;
+}
+
+export interface ResultatExpiration {
+  liberees: number;
+  references: string[];
+}
+
+const COLONNES_COMPTEUR = Prisma.raw(`
+  "num_Acc" AS numero, "code_Pays"::text AS "paysCode", "typeCib_Acc"::text AS "typeCible",
+  "valCib_Acc" AS "valeurCible", "perim_Acc"::text AS perimetre, "period_Acc"::text AS periode,
+  "tranche_Acc" AS tranche, "nbTrans_Acc" AS "nbTransactions", "cumul_Acc" AS cumul, "solde_Acc" AS solde`);
+
+/**
+ * Ordre de verrouillage côté PostgreSQL : même tuple que `comparerCles`, comparé octet par
+ * octet (enums convertis en texte : l'ordre natif d'un enum est celui de sa déclaration).
+ */
+const ORDRE_VERROUILLAGE = Prisma.raw(`
+  "code_Pays"::text COLLATE "C", "typeCib_Acc"::text COLLATE "C", "valCib_Acc" COLLATE "C",
+  "perim_Acc"::text COLLATE "C", "period_Acc"::text COLLATE "C", "tranche_Acc" COLLATE "C"`);
+
+/**
+ * Cumuls avec réservation (AGENTS.md §8, §12).
+ *
+ * Protocole de verrouillage, commun à toutes les opérations qui modifient un compteur :
+ *  1. les compteurs sont créés s'ils manquent (INSERT … ON CONFLICT DO NOTHING), dans l'ordre
+ *     de la clé naturelle ;
+ *  2. ils sont verrouillés (SELECT … ORDER BY clé naturelle FOR UPDATE) dans ce même ordre ;
+ *  3. les lignes ALIMENTER ne changent d'état que par UPDATE conditionnel (… WHERE etat = …
+ *     RETURNING) : seules les lignes effectivement passées d'un état à l'autre modifient les
+ *     compteurs. Aucune double libération ni double confirmation possible.
+ * Les méthodes qui reçoivent un `tx` doivent être appelées dans `PrismaService.enTransaction`.
+ */
+@Injectable()
+export class AccumulationsService {
+  private readonly logger = new Logger(AccumulationsService.name);
+  private readonly ttlSecondes: number;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly horloge: Horloge,
+    config: ConfigService<Env, true>,
+  ) {
+    this.ttlSecondes = config.get('RESERVATION_TTL_SECONDES', { infer: true });
+  }
+
+  /** Crée les compteurs manquants puis les verrouille, toujours dans l'ordre de la clé naturelle. */
+  async verrouiller(tx: Tx, cles: readonly CleCompteur[]): Promise<Compteur[]> {
+    const triees = trierCles(cles);
+    if (triees.length === 0) return [];
+
+    const nouvelles = triees.map(
+      (c) =>
+        Prisma.sql`(${nouvelId()}, ${c.paysCode}, CAST(${c.typeCible} AS "TypeCible"), ${c.valeurCible},
+          CAST(${c.perimetre} AS "Perimetre"), CAST(${c.periode} AS "Periode"), ${c.tranche})`,
+    );
+    await tx.$executeRaw`
+      INSERT INTO accumulation ("num_Acc", "code_Pays", "typeCib_Acc", "valCib_Acc", "perim_Acc", "period_Acc", "tranche_Acc")
+      VALUES ${Prisma.join(nouvelles)}
+      ON CONFLICT ("code_Pays", "typeCib_Acc", "valCib_Acc", "perim_Acc", "period_Acc", "tranche_Acc") DO NOTHING`;
+
+    const tuples = triees.map(
+      (c) =>
+        Prisma.sql`(${c.paysCode}, CAST(${c.typeCible} AS "TypeCible"), ${c.valeurCible},
+          CAST(${c.perimetre} AS "Perimetre"), CAST(${c.periode} AS "Periode"), ${c.tranche})`,
+    );
+    const compteurs = await tx.$queryRaw<Compteur[]>`
+      SELECT ${COLONNES_COMPTEUR} FROM accumulation
+      WHERE ("code_Pays", "typeCib_Acc", "valCib_Acc", "perim_Acc", "period_Acc", "tranche_Acc") IN (${Prisma.join(tuples)})
+      ORDER BY ${ORDRE_VERROUILLAGE}
+      FOR UPDATE`;
+
+    if (compteurs.length !== triees.length) {
+      throw new Error(`verrouillage : ${compteurs.length} compteurs trouvés pour ${triees.length} attendus`);
+    }
+    compteurs.forEach((c, i) => {
+      if (comparerCles(c, triees[i]) !== 0) {
+        throw new Error('verrouillage : l’ordre PostgreSQL diverge de l’ordre de la clé naturelle');
+      }
+    });
+    return compteurs;
+  }
+
+  /**
+   * Réserve provisoirement une transaction autorisée sur des compteurs déjà verrouillés par
+   * `verrouiller` dans la même transaction : ALIMENTER = PROVISOIRE, compteurs incrémentés.
+   * Solde : + montant pour un PAYIN, − montant pour un PAYOUT.
+   */
+  async reserver(tx: Tx, reference: string, compteurs: readonly Compteur[], montant: bigint, typeService: TypeService): Promise<void> {
+    if (compteurs.length === 0) return;
+    const numeros = compteurs.map((c) => c.numero);
+    await tx.$executeRaw`
+      INSERT INTO alimenter ("ref_Trans", "num_Acc", "etat_Res")
+      VALUES ${Prisma.join(numeros.map((n) => Prisma.sql`(${reference}, ${n}, 'PROVISOIRE')`))}`;
+    await this.ajuster(tx, numeros, montant, typeService, +1);
+  }
+
+  /**
+   * Libère les réservations PROVISOIRE d'une transaction (ECHOUEE, ANNULEE, expiration) :
+   * ALIMENTER = LIBEREE, compteurs décrémentés. Retourne le nombre de réservations libérées
+   * (0 si déjà libérées ou confirmées : appel idempotent).
+   */
+  async liberer(tx: Tx, reference: string): Promise<number> {
+    const lignes = await this.reservations(tx, reference, ['PROVISOIRE']);
+    if (lignes.length === 0) return 0;
+
+    await this.verrouillerExistants(tx, lignes.map((l) => l.numero));
+    const liberees = await tx.$queryRaw<{ numero: string }[]>`
+      UPDATE alimenter SET "etat_Res" = 'LIBEREE'
+      WHERE "ref_Trans" = ${reference} AND "etat_Res" = 'PROVISOIRE'
+        AND "num_Acc" IN (${Prisma.join(lignes.map((l) => l.numero))})
+      RETURNING "num_Acc" AS numero`;
+    await this.ajuster(tx, liberees.map((l) => l.numero), lignes[0].montant, lignes[0].typeService, -1);
+    return liberees.length;
+  }
+
+  /**
+   * Confirme les réservations d'une transaction réussie : PROVISOIRE → CONFIRMEE sans toucher
+   * aux compteurs (le montant est déjà compté). Une réservation déjà LIBEREE par expiration est
+   * recomptée puis CONFIRMEE, et l'écart est journalisé (AGENTS.md §12).
+   * L'appelant garantit qu'il s'agit d'une transition EN_ATTENTE → REUSSIE : une réservation
+   * libérée par ECHOUEE / ANNULEE ne doit jamais être confirmée.
+   */
+  async confirmer(tx: Tx, reference: string): Promise<ResultatConfirmation> {
+    const lignes = await this.reservations(tx, reference, ['PROVISOIRE', 'LIBEREE']);
+    if (lignes.length === 0) return { confirmees: 0, recomptees: 0 };
+
+    const numeros = lignes.map((l) => l.numero);
+    await this.verrouillerExistants(tx, numeros);
+    const confirmees = await tx.$queryRaw<{ numero: string }[]>`
+      UPDATE alimenter SET "etat_Res" = 'CONFIRMEE'
+      WHERE "ref_Trans" = ${reference} AND "etat_Res" = 'PROVISOIRE' AND "num_Acc" IN (${Prisma.join(numeros)})
+      RETURNING "num_Acc" AS numero`;
+    const recomptees = await tx.$queryRaw<{ numero: string }[]>`
+      UPDATE alimenter SET "etat_Res" = 'CONFIRMEE'
+      WHERE "ref_Trans" = ${reference} AND "etat_Res" = 'LIBEREE' AND "num_Acc" IN (${Prisma.join(numeros)})
+      RETURNING "num_Acc" AS numero`;
+    await this.ajuster(tx, recomptees.map((l) => l.numero), lignes[0].montant, lignes[0].typeService, +1);
+    if (recomptees.length > 0) {
+      this.logger.warn(
+        `Confirmation REUSSIE après expiration de la réservation ${reference} : ${recomptees.length} compteurs recomptés`,
+      );
+    }
+    return { confirmees: confirmees.length, recomptees: recomptees.length };
+  }
+
+  /**
+   * Libère les réservations PROVISOIRE dont l'évaluation date de plus de RESERVATION_TTL_SECONDES
+   * (heure du module, `Horloge`). Une transaction SQL par transaction AML : une erreur sur l'une
+   * n'annule pas les autres, et chaque libération suit le protocole de verrouillage.
+   */
+  async expirer(): Promise<ResultatExpiration> {
+    const limite = new Date(this.horloge.maintenant().getTime() - this.ttlSecondes * 1000);
+    const candidates = await this.prisma.$queryRaw<{ reference: string }[]>`
+      SELECT DISTINCT a."ref_Trans" AS reference
+      FROM alimenter a JOIN "transaction" t ON t."ref_Trans" = a."ref_Trans"
+      WHERE a."etat_Res" = 'PROVISOIRE' AND t."dateEval_Trans" < ${limite}
+      ORDER BY 1`;
+    const references: string[] = [];
+    for (const { reference } of candidates) {
+      const liberees = await this.prisma.enTransaction((tx) => this.liberer(tx, reference));
+      if (liberees > 0) references.push(reference);
+    }
+    return { liberees: references.length, references };
+  }
+
+  /**
+   * Série de montants identiques (AGENTS.md §12) : transactions non libérées qui alimentent ce
+   * compteur (même cible, même périmètre, même tranche) avec ce montant. Calculée depuis
+   * TRANSACTION + ALIMENTER, jamais depuis serie_Acc. Le compteur doit être verrouillé par
+   * l'appelant. La transaction courante n'est pas comptée.
+   */
+  async serie(tx: Tx, numeroCompteur: string, montant: bigint): Promise<number> {
+    const [{ n }] = await tx.$queryRaw<{ n: bigint }[]>`
+      SELECT count(*) AS n
+      FROM alimenter a JOIN "transaction" t ON t."ref_Trans" = a."ref_Trans"
+      WHERE a."num_Acc" = ${numeroCompteur} AND a."etat_Res" <> 'LIBEREE' AND t."mont_Trans" = ${montant}`;
+    return Number(n);
+  }
+
+  /**
+   * Heure d'évaluation de la dernière transaction autorisée et non libérée d'un numéro, en
+   * origine ou en destination, toutes tranches confondues (délai minimal, AGENTS.md §12).
+   * Les compteurs du numéro doivent être verrouillés par l'appelant.
+   */
+  async derniereOperation(tx: Tx, telephone: string): Promise<Date | null> {
+    const [{ derniere }] = await tx.$queryRaw<{ derniere: Date | null }[]>`
+      SELECT max(t."dateEval_Trans") AS derniere
+      FROM "transaction" t
+      WHERE (t."numOrig_Trans" = ${telephone} OR t."numDest_Trans" = ${telephone})
+        AND t."verdict_Trans" = 'AUTORISEE'
+        AND EXISTS (SELECT 1 FROM alimenter a WHERE a."ref_Trans" = t."ref_Trans" AND a."etat_Res" <> 'LIBEREE')`;
+    return derniere;
+  }
+
+  // ---------------------------------------------------------------------------
+
+  private async reservations(tx: Tx, reference: string, etats: ('PROVISOIRE' | 'LIBEREE')[]) {
+    return tx.$queryRaw<{ numero: string; montant: bigint; typeService: TypeService }[]>`
+      SELECT a."num_Acc" AS numero, t."mont_Trans" AS montant, s."type_Serv"::text AS "typeService"
+      FROM alimenter a
+        JOIN "transaction" t ON t."ref_Trans" = a."ref_Trans"
+        JOIN service s ON s."code_Serv" = t."code_Serv"
+      WHERE a."ref_Trans" = ${reference} AND a."etat_Res"::text IN (${Prisma.join(etats)})`;
+  }
+
+  /** Verrouille des compteurs existants dans l'ordre de la clé naturelle. */
+  private async verrouillerExistants(tx: Tx, numeros: readonly string[]): Promise<void> {
+    if (numeros.length === 0) return;
+    await tx.$queryRaw`
+      SELECT "num_Acc" FROM accumulation WHERE "num_Acc" IN (${Prisma.join([...numeros])})
+      ORDER BY ${ORDRE_VERROUILLAGE}
+      FOR UPDATE`;
+  }
+
+  private async ajuster(tx: Tx, numeros: readonly string[], montant: bigint, typeService: TypeService, sens: 1 | -1) {
+    if (numeros.length === 0) return;
+    const delta = BigInt(sens) * montant;
+    const deltaSolde = typeService === 'PAYIN' ? delta : -delta;
+    await tx.$executeRaw`
+      UPDATE accumulation
+      SET "nbTrans_Acc" = "nbTrans_Acc" + ${sens}, "cumul_Acc" = "cumul_Acc" + ${delta}, "solde_Acc" = "solde_Acc" + ${deltaSolde}
+      WHERE "num_Acc" IN (${Prisma.join([...numeros])})`;
+  }
+}
+
+/** Identifiant de compteur (num_Acc, 30 caractères au plus). */
+function nouvelId(): string {
+  return `acc_${randomBytes(12).toString('hex')}`;
+}

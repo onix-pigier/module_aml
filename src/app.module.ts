@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
 import { createObserveModule } from '@nestjs/observe';
+import { AccumulationsModule } from './accumulations/accumulations.module.js';
 import { ApiKeyGuard } from './auth/api-key.guard.js';
 import { HorlogeModule } from './common/horloge.js';
 import { validerEnv } from './config/env.js';
@@ -16,6 +17,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     PrismaModule,
     HorlogeModule,
     ReferentielModule,
+    AccumulationsModule,
   ],
   providers: [
     // useExisting : le guard reste remplaçable dans les tests (overrideProvider).

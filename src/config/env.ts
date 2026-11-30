@@ -6,6 +6,16 @@ export interface Env {
   /** Clés d'API des plateformes appelantes, séparées par des virgules. */
   API_KEYS: string[];
   PORT: number;
+  /** Connexions maximales du pool PostgreSQL. */
+  DB_POOL_MAX: number;
+  /** Attente maximale d'une connexion libre pour ouvrir une transaction (ms). */
+  DB_TX_MAX_WAIT_MS: number;
+  /** Durée maximale d'une transaction interactive (ms). */
+  DB_TX_TIMEOUT_MS: number;
+  /** Attente maximale d'un verrou de ligne (ms) : au-delà, erreur → 503, jamais d'autorisation. */
+  DB_LOCK_TIMEOUT_MS: number;
+  /** Durée de vie d'une réservation provisoire avant expiration (s). [à confirmer] */
+  RESERVATION_TTL_SECONDES: number;
 }
 
 const LONGUEUR_MIN_CLE = 16;
@@ -28,14 +38,33 @@ export function validerEnv(brut: Record<string, unknown>): Env {
     erreurs.push(`chaque clé de API_KEYS doit faire au moins ${LONGUEUR_MIN_CLE} caractères`);
   }
 
-  const port = brut.PORT === undefined || brut.PORT === '' ? 3000 : Number(brut.PORT);
-  if (!Number.isInteger(port) || port <= 0 || port > 65535) {
-    erreurs.push('PORT doit être un entier entre 1 et 65535');
+  const entier = (nom: string, defaut: number, min: number, max: number): number => {
+    const v = brut[nom];
+    const n = v === undefined || v === '' ? defaut : Number(v);
+    if (!Number.isInteger(n) || n < min || n > max) {
+      erreurs.push(`${nom} doit être un entier entre ${min} et ${max}`);
+    }
+    return n;
+  };
+
+  const env: Env = {
+    DATABASE_URL: databaseUrl,
+    API_KEYS: apiKeys,
+    PORT: entier('PORT', 3000, 1, 65535),
+    DB_POOL_MAX: entier('DB_POOL_MAX', 10, 1, 200),
+    DB_TX_MAX_WAIT_MS: entier('DB_TX_MAX_WAIT_MS', 5000, 100, 60_000),
+    DB_TX_TIMEOUT_MS: entier('DB_TX_TIMEOUT_MS', 5000, 100, 60_000),
+    DB_LOCK_TIMEOUT_MS: entier('DB_LOCK_TIMEOUT_MS', 3000, 100, 60_000),
+    RESERVATION_TTL_SECONDES: entier('RESERVATION_TTL_SECONDES', 900, 1, 7 * 24 * 3600),
+  };
+
+  if (env.DB_LOCK_TIMEOUT_MS >= env.DB_TX_TIMEOUT_MS) {
+    erreurs.push('DB_LOCK_TIMEOUT_MS doit être inférieur à DB_TX_TIMEOUT_MS');
   }
 
   if (erreurs.length > 0) {
     // Ne jamais inclure les valeurs : elles peuvent contenir des secrets.
     throw new Error(`Configuration invalide : ${erreurs.join(' ; ')}`);
   }
-  return { DATABASE_URL: databaseUrl, API_KEYS: apiKeys, PORT: port };
+  return env;
 }

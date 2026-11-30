@@ -1,0 +1,94 @@
+// Module 3 — GET /aml/v1/accumulations/cumuls et POST /aml/v1/reservations/expirer (routes réelles).
+import { AccumulationsService } from '../../src/accumulations/accumulations.service.js';
+import { clesCompteurs } from '../../src/accumulations/compteurs.js';
+import { conformite, DEBUT_RECETTE, demarrerApp, plateforme, remettreAZero, type Recette } from '../recette/support/app.js';
+import { numeroCI } from '../recette/support/donnees.js';
+import { creerTransaction, typeDe } from './support.js';
+
+describe('API de cumuls (module 3)', () => {
+  let r: Recette;
+  let svc: AccumulationsService;
+  const num = numeroCI();
+  const url = (valeur: string, type = 'TELEPHONE', pays = 'CI') =>
+    `/aml/v1/accumulations/cumuls?paysCode=${pays}&typeCible=${type}&valeurCible=${encodeURIComponent(valeur)}`;
+
+  async function reserver(reference: string, serviceCode: string, montant: bigint, agence?: string) {
+    await r.prisma.enTransaction(async (tx) => {
+      const cibles = [{ typeCible: 'TELEPHONE' as const, valeurCible: num.e164 }, ...(agence ? [{ typeCible: 'AGENCE' as const, valeurCible: agence }] : [])];
+      const compteurs = await svc.verrouiller(tx, clesCompteurs('CI', typeDe(serviceCode), cibles, r.horloge.maintenant()));
+      await creerTransaction(tx, reference, { montant, numeroOrigine: num.e164, serviceCode, dateEvaluation: r.horloge.maintenant() });
+      await svc.reserver(tx, reference, compteurs, montant, typeDe(serviceCode));
+    });
+  }
+
+  beforeAll(async () => {
+    r = await demarrerApp();
+    svc = r.app.get(AccumulationsService);
+    await remettreAZero(r);
+    await reserver('API-1', 'MTN_CASHOUT', 120_000n, 'AG_TOTAL_03');
+    await reserver('API-2', 'WAVE_PAIEMENT', 100_000n);
+    await reserver('API-3', 'MTN_CASHIN', 30_000n); // PAYOUT : compté dans TOUS, solde négatif
+  });
+  afterAll(() => r.app.close());
+
+  it('téléphone : 4 périodes × 3 périmètres et cumul / maximum / reste / taux par règle', async () => {
+    const res = await conformite(r.app, 'resp.surveillance').get(url(num.national)).expect(200);
+
+    expect(res.body).toMatchObject({ pays: 'CI', devise: 'XOF', cible: `TELEPHONE ${num.e164}` });
+    expect(res.body.periodes).toHaveLength(12);
+    for (const [periode, tranche] of [['HEURE', '2026113010'], ['JOUR', '20261130'], ['SEMAINE', '2026-W49'], ['MOIS', '202611']]) {
+      expect(res.body.periodes).toContainEqual({ periode, tranche, perimetre: 'TOUS', nbTransactions: 3, montantCumule: 250_000 });
+      expect(res.body.periodes).toContainEqual({ periode, tranche, perimetre: 'PAYIN', nbTransactions: 2, montantCumule: 220_000 });
+      expect(res.body.periodes).toContainEqual({ periode, tranche, perimetre: 'PAYOUT', nbTransactions: 1, montantCumule: 30_000 });
+    }
+    // Seule règle de cumul ou de nombre visant un téléphone en CI : R_CUMUL_JOUR_NUMERO (TOUS, JOUR).
+    expect(res.body.regles).toEqual([
+      { regle: 'R_CUMUL_JOUR_NUMERO', periode: 'JOUR', cumul: 250_000, maximum: 500_000, reste: 250_000, taux: 50 },
+    ]);
+    const solde = await r.prisma.accumulation.findFirstOrThrow({ where: { valeurCible: num.e164, perimetre: 'TOUS', periode: 'JOUR' } });
+    expect(solde.solde).toBe(190_000n); // 120 000 + 100 000 − 30 000
+  });
+
+  it('agence visée par R_NB_AGENCE_HEURE (VISER) : la règle de nombre apparaît', async () => {
+    const res = await conformite(r.app, 'resp.surveillance').get(url('AG_TOTAL_03', 'AGENCE')).expect(200);
+    expect(res.body.regles).toEqual([{ regle: 'R_NB_AGENCE_HEURE', periode: 'HEURE', cumul: 1, maximum: 5, reste: 4, taux: 20 }]);
+  });
+
+  it('agence non visée : R_NB_AGENCE_HEURE n’apparaît pas', async () => {
+    const res = await conformite(r.app, 'resp.surveillance').get(url('AG_TOTAL_01', 'AGENCE')).expect(200);
+    expect(res.body.regles).toEqual([]);
+    expect(res.body.periodes.every((p: { nbTransactions: number }) => p.nbTransactions === 0)).toBe(true);
+  });
+
+  it('numéro sans activité : 200 avec des cumuls à zéro', async () => {
+    const res = await conformite(r.app, 'resp.surveillance').get(url(numeroCI().national)).expect(200);
+    expect(res.body.regles).toEqual([{ regle: 'R_CUMUL_JOUR_NUMERO', periode: 'JOUR', cumul: 0, maximum: 500_000, reste: 500_000, taux: 0 }]);
+  });
+
+  it('la consultation ne crée aucun compteur', async () => {
+    const avant = await r.prisma.accumulation.count();
+    await conformite(r.app, 'resp.surveillance').get(url(numeroCI().national)).expect(200);
+    expect(await r.prisma.accumulation.count()).toBe(avant);
+  });
+
+  it.each([
+    ['sans x-utilisateur', () => plateforme(r.app).get(url(num.national)), 400],
+    ['typeCible inconnu', () => conformite(r.app, 'u').get(url(num.national, 'CLIENT')), 400],
+    ['valeurCible absente', () => conformite(r.app, 'u').get('/aml/v1/accumulations/cumuls?paysCode=CI&typeCible=TELEPHONE'), 400],
+    ['pays inconnu', () => conformite(r.app, 'u').get(url(num.national, 'TELEPHONE', 'ZZ')), 422],
+    ['numéro invalide', () => conformite(r.app, 'u').get(url('12345')), 422],
+    ['agence inconnue', () => conformite(r.app, 'u').get(url('AG_INCONNUE', 'AGENCE')), 422],
+  ])('%s → %i', async (_cas, appel, code) => {
+    await appel().expect(code);
+  });
+
+  it('POST /reservations/expirer : libère les réservations expirées (horloge du module)', async () => {
+    await plateforme(r.app).post('/aml/v1/reservations/expirer').expect(200, { liberees: 0, references: [] });
+    r.horloge.avancer(901);
+    const res = await plateforme(r.app).post('/aml/v1/reservations/expirer').expect(200);
+    expect(res.body).toEqual({ liberees: 3, references: ['API-1', 'API-2', 'API-3'] });
+    const c = await r.prisma.accumulation.findFirstOrThrow({ where: { valeurCible: num.e164, perimetre: 'TOUS', periode: 'JOUR' } });
+    expect(c).toMatchObject({ nbTransactions: 0, cumul: 0n, solde: 0n });
+    r.horloge.regler(DEBUT_RECETTE);
+  });
+});

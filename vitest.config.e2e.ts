@@ -11,7 +11,7 @@ export const URL_BASE_TEST =
 export default defineConfig({
   test: {
     globals: true,
-    include: ['test/**/*.e2e-spec.ts'],
+    include: ['test/**/*.e2e-spec.ts', 'test/**/*.int-spec.ts'],
     // Migrations + seed une fois avant la recette.
     globalSetup: ['./test/global-setup.ts'],
     // Les scénarios partagent la base : un fichier à la fois.

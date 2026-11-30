@@ -307,6 +307,7 @@ model Accumulation {
   alimenter Alimenter[]
   comparer  Comparer[]
 
+  // Invariant (migration compteurs_invariants) : CHECK nbTrans_Acc >= 0 AND cumul_Acc >= 0.
   // Clé naturelle : cible de INSERT … ON CONFLICT et ordre de verrouillage (AGENTS.md §8, §12)
   @@unique([paysCode, typeCible, valeurCible, perimetre, periode, tranche])
   @@map("accumulation")
@@ -399,6 +400,7 @@ model Alimenter {
 
   @@id([transactionRef, accumulationNumero])
   @@index([accumulationNumero, etat])
+  @@index([etat, transactionRef]) // expiration : réservations PROVISOIRE
   @@map("alimenter")
 }
 
