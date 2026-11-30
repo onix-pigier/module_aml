@@ -177,8 +177,12 @@ La recette remet les données transactionnelles à zéro avant de s'exécuter. L
 
 **[validé]** Seed : `docs/recette.md`, section « Jeu de données initial ».
 
-**[à confirmer]**
-- (aucun point ouvert)
+- Recette exécutée sur une base dédiée `aml_test` (jamais la base de développement `aml`) : `test/global-setup.ts` refuse toute base dont le nom ne contient pas « test ».
+
+**[à confirmer]** (relevés par la revue du module 2 ; les tests encodent l'hypothèse indiquée)
+- Série de montants : une transaction BLOQUEE n'a pas de réservation, donc ne compte pas dans la série (hypothèse retenue : « non libérées » = réservations PROVISOIRE ou CONFIRMEE). Aucun test ne tranche encore.
+- Délai minimal : écart exactement égal au délai (10 s) autorisé, par cohérence avec « violée si strictement » (§7) ? Non testé.
+- Choix encodés dans la recette, non écrits dans le mémoire : inscription automatique sans service (`code_Serv` NULL = tous services, RG 33) ; cumuls d'une cible inconnue = 200 avec des zéros ; `valeurCible` accepté au format national et normalisé ; motif de réinitialisation fait d'espaces = 422 ; `avant` / `apres` = `{ nbTransactions, montantCumule }` ; `dateReinit_Acc` et expiration des réservations mesurées avec l'horloge du module (`Horloge`, jamais `new Date()`) ; levée : 200 aux deux étapes, champ de réponse `validationLevee`.
 
 ## 13. Consignes aux agents IA
 - Lire ce fichier avant toute tâche ; en cas d'écart entre ce fichier et le code, le signaler au lieu de choisir.

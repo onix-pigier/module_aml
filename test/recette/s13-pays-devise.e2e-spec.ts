@@ -39,6 +39,9 @@ describe('Scénario 13 — Pays et devise (GNF / XOF)', () => {
     expect(controle(res.body, 'R_CUMUL_JOUR_NUMERO')).toBeUndefined();
     expect(controle(res.body, 'R_INTERDICTION')).toBeUndefined();
     expect(res.body.cumuls).toContainEqual(expect.objectContaining({ cible: `TELEPHONE ${num.e164}`, montantCumule: 4_000_000 }));
+    // Compteurs rattachés au pays de la transaction (RG 31) : les cumuls ne mélangent jamais deux devises.
+    expect(await r.prisma.accumulation.count({ where: { valeurCible: num.e164, paysCode: 'GN' } })).toBe(8);
+    expect(await r.prisma.accumulation.count({ where: { valeurCible: num.e164, paysCode: 'CI' } })).toBe(0);
   });
 
   it('même montant de 600 000 : bloqué en CI (XOF), autorisé en GN (GNF)', async () => {

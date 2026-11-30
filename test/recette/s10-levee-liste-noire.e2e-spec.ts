@@ -1,5 +1,5 @@
 // Scénario 10 : levée de liste noire en double validation → refus au demandeur, levée par un second validateur.
-// Contrat des routes de liste noire : [proposé] (AGENTS.md §12).
+// Contrat des routes de liste noire : [validé] (AGENTS.md §12).
 import { conformite, demarrerApp, motif, plateforme, remettreAZero, type Recette } from './support/app.js';
 import { demande, numeroCI } from './support/donnees.js';
 

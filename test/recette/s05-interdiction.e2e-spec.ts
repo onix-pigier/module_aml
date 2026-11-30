@@ -26,11 +26,15 @@ describe('Scénario 5 — Règle d’interdiction (2 500 000 F)', () => {
     expect(motif(res.body, 'R_INTERDICTION')).toMatchObject({ resultat: 'VIOLEE', valeurMesuree: 2_500_000, seuil: 2_000_000, taux: 125 });
     expect(motif(res.body, 'R_CUMUL_JOUR_NUMERO')).toMatchObject({ resultat: 'VIOLEE', valeurMesuree: 2_500_000, seuil: 500_000, taux: 500 });
     expect(res.body.motifs).toHaveLength(2);
+    // Une alerte par règle violée et par cible (AGENTS.md §6) : R_INTERDICTION et R_CUMUL sur le numéro.
+    expect(res.body.alertes).toHaveLength(2);
 
     const bannissement = res.body.alertes.find((a: { consequence: string }) => a.consequence === 'BANNISSEMENT');
     const blocage = res.body.alertes.find((a: { consequence: string }) => a.consequence === 'BLOCAGE');
     expect(bannissement.motif).toContain('[R_INTERDICTION]');
-    expect(bannissement.listeNoire).not.toBeNull();
+    // RG 23 : l'alerte de bannissement porte l'inscription qu'elle provoque (champ présent et non nul).
+    expect(bannissement.listeNoire).toEqual(expect.any(String));
+    expect(await r.prisma.listeNoire.findUnique({ where: { numero: bannissement.listeNoire } })).not.toBeNull();
     expect(blocage.motif).toContain('[R_CUMUL_JOUR_NUMERO]');
     expect(blocage.listeNoire).toBeNull();
   });
@@ -61,7 +65,9 @@ describe('Scénario 5 — Règle d’interdiction (2 500 000 F)', () => {
     const res = await plateforme(r.app).post('/aml/v1/evaluations', d).expect(200);
     expect(res.body).toMatchObject({ verdict: 'BLOQUEE', score: 100, niveau: 'DEPASSE', cumuls: [] });
     expect(motif(res.body, 'R_LISTE_NOIRE_CI')).toMatchObject({ resultat: 'VIOLEE' });
-    expect(res.body.alertes[0].listeNoire).not.toBeNull(); // RG 23 : l'inscription détectée
+    // RG 23 : l'alerte porte l'inscription détectée, ici celle du numéro.
+    const inscriptionTel = await r.prisma.listeNoire.findFirstOrThrow({ where: { typeCible: 'TELEPHONE', telephone: num.e164 } });
+    expect(res.body.alertes[0].listeNoire).toBe(inscriptionTel.numero);
   });
 
   it('l’identité bannie est reconnue sur un autre numéro (casse et accents normalisés)', async () => {

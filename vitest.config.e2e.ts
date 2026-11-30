@@ -1,10 +1,12 @@
 import { defineConfig } from 'vitest/config';
 
-// La recette tourne sur une vraie base PostgreSQL (docker compose, port 5436 par défaut).
+// La recette tourne sur une vraie base PostgreSQL DÉDIÉE (aml_test, même serveur que le
+// docker compose) : elle remet les données transactionnelles à zéro et ne doit jamais
+// toucher la base de développement (aml). Garde-fou dans test/global-setup.ts.
 // Les variables sont posées avant l'import d'AppModule ; elles priment sur le fichier .env.
 export const CLE_API_TEST = 'cle-api-recette-0123456789';
 export const URL_BASE_TEST =
-  process.env.TEST_DATABASE_URL ?? 'postgresql://aml:aml_dev@127.0.0.1:5436/aml?schema=public';
+  process.env.TEST_DATABASE_URL ?? 'postgresql://aml:aml_dev@127.0.0.1:5436/aml_test?schema=public';
 
 export default defineConfig({
   test: {

@@ -13,21 +13,26 @@ describe('Scénario 6 — Fractionnement en agence (6 retraits de 10 000 F)', ()
 
   it('les 5 premiers retraits passent, le 6e est bloqué par R_SERIE_AGENCE', async () => {
     const api = plateforme(r.app);
-    const verdicts: string[] = [];
-    let dernier: { body: Record<string, any> } | undefined;
+    const reponses: { body: Record<string, any> }[] = [];
     for (let i = 0; i < 6; i++) {
       r.horloge.avancer(1);
       const d = demande(
         { serviceCode: 'MTN_CASHOUT', montant: 10_000, numeroOrigine: numeroCI().national, agenceOrigine: 'AG_TOTAL_01' },
         r.horloge.maintenant(),
       );
-      dernier = await api.post('/aml/v1/evaluations', d).expect(200);
-      verdicts.push(dernier.body.verdict);
+      reponses.push(await api.post('/aml/v1/evaluations', d).expect(200));
     }
 
-    expect(verdicts).toEqual(['AUTORISEE', 'AUTORISEE', 'AUTORISEE', 'AUTORISEE', 'AUTORISEE', 'BLOQUEE']);
-    expect(motif(dernier!.body, 'R_SERIE_AGENCE')).toMatchObject({ resultat: 'VIOLEE', valeurMesuree: 6, seuil: 5, taux: 120 });
-    expect(dernier!.body.alertes[0].motif).toContain('AGENCE AG_TOTAL_01');
+    expect(reponses.map((res) => res.body.verdict)).toEqual(['AUTORISEE', 'AUTORISEE', 'AUTORISEE', 'AUTORISEE', 'AUTORISEE', 'BLOQUEE']);
+    // 5e retrait : série 5/5 = 100 % autorisée ; R_SERIE_AGENCE n'a pas de seuil de signalement → non signalée.
+    // Départage une implémentation fausse « signalée si score ≥ 80 ».
+    expect(reponses[4].body).toMatchObject({ verdict: 'AUTORISEE', score: 100, niveau: 'ELEVE', signalee: false });
+    const sixieme = reponses[5].body;
+    expect(sixieme).toMatchObject({ verdict: 'BLOQUEE', score: 120, niveau: 'DEPASSE', cumuls: [] });
+    expect(motif(sixieme, 'R_SERIE_AGENCE')).toMatchObject({ resultat: 'VIOLEE', valeurMesuree: 6, seuil: 5, taux: 120 });
+    expect(sixieme.motifs).toHaveLength(1);
+    expect(sixieme.alertes).toHaveLength(1);
+    expect(sixieme.alertes[0].motif).toContain('AGENCE AG_TOTAL_01');
   });
 
   it('R_NB_AGENCE_HEURE ne vise que AG_TOTAL_03 (VISER) : elle ne s’applique pas à AG_TOTAL_01', async () => {

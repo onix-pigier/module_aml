@@ -69,6 +69,7 @@ describe('Scénario 11 — Sécurité (sans clé, nature incohérente)', () => {
       ['montant non numérique', { montant: 'abc' }],
       ['montant décimal (pas de subdivision en XOF)', { montant: 10_000.5 }],
       ['montant négatif', { montant: -10 }],
+      ['montant nul', { montant: 0 }],
       ['date invalide', { dateHeure: 'hier' }],
       ['nature inconnue', { natureOperation: 'VIREMENT' }],
       ['identité déclarée sans date de naissance', { identiteDeclaree: { nom: 'Koné', prenom: 'Awa' } }],

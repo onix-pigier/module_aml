@@ -27,7 +27,10 @@ describe('Scénario 12 — Concurrence : 25 retraits simultanés', () => {
     const bloquees = reponses.filter((res) => res.body.verdict === 'BLOQUEE');
     expect(autorisees).toHaveLength(5);
     expect(bloquees).toHaveLength(20);
+    // Autorisées à au plus 100 % de R_NB_AGENCE_HEURE, qui n'a pas de seuil de signalement.
+    for (const res of autorisees) expect(res.body).toMatchObject({ niveau: expect.stringMatching(/^(FAIBLE|ELEVE)$/), signalee: false });
     for (const res of bloquees) {
+      expect(res.body).toMatchObject({ score: 120, niveau: 'DEPASSE', cumuls: [] });
       expect(motif(res.body, 'R_NB_AGENCE_HEURE')).toMatchObject({ resultat: 'VIOLEE', valeurMesuree: 6, seuil: 5, taux: 120 });
       expect(res.body.motifs).toHaveLength(1);
     }

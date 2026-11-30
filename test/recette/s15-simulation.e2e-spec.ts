@@ -5,6 +5,7 @@ import { demande, numeroCI } from './support/donnees.js';
 describe('Scénario 15 — Simulation', () => {
   let r: Recette;
   const num = numeroCI();
+  let refReelle: string;
   beforeAll(async () => {
     r = await demarrerApp();
     await remettreAZero(r);
@@ -12,9 +13,9 @@ describe('Scénario 15 — Simulation', () => {
   afterAll(() => r.app.close());
 
   const preparer = uneFois(async () => {
-    await plateforme(r.app)
-      .post('/aml/v1/evaluations', demande({ serviceCode: 'MTN_CASHOUT', montant: 450_000, numeroOrigine: num.national }, r.horloge.maintenant()))
-      .expect(200);
+    const reelle = demande({ serviceCode: 'MTN_CASHOUT', montant: 450_000, numeroOrigine: num.national }, r.horloge.maintenant());
+    refReelle = reelle.reference;
+    await plateforme(r.app).post('/aml/v1/evaluations', reelle).expect(200);
     r.horloge.avancer(15);
   });
 
@@ -35,6 +36,8 @@ describe('Scénario 15 — Simulation', () => {
     expect(res.body).toMatchObject({ verdict: 'BLOQUEE', score: 102 });
     expect(motif(res.body, 'R_CUMUL_JOUR_NUMERO')).toMatchObject({ valeurMesuree: 510_000, taux: 102 });
     expect(await etat()).toEqual(avant);
+    // La route existe (la transaction réelle est retrouvée) mais la simulation n'a rien enregistré.
+    await plateforme(r.app).get(`/aml/v1/transactions/${refReelle}`).expect(200);
     await plateforme(r.app).get(`/aml/v1/transactions/${d.reference}`).expect(404);
   });
 

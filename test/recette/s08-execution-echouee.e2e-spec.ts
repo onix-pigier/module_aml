@@ -6,6 +6,7 @@ describe('Scénario 8 — Exécution échouée', () => {
   let r: Recette;
   const num = numeroCI();
   let reference: string;
+  let premiereConfirmation: unknown;
 
   beforeAll(async () => {
     r = await demarrerApp();
@@ -25,7 +26,8 @@ describe('Scénario 8 — Exécution échouée', () => {
   });
 
   it('confirmation ECHOUEE : réservation libérée, cumul ramené à 0', async () => {
-    await plateforme(r.app).post(`/aml/v1/evaluations/${reference}/confirm`, { statut: 'ECHOUEE' }).expect(200);
+    const res = await plateforme(r.app).post(`/aml/v1/evaluations/${reference}/confirm`, { statut: 'ECHOUEE' }).expect(200);
+    premiereConfirmation = res.body;
 
     const compteur = await compteurJour();
     expect(compteur.cumul).toBe(0n);
@@ -41,7 +43,8 @@ describe('Scénario 8 — Exécution échouée', () => {
     const api = plateforme(r.app);
     const a = await api.post(`/aml/v1/evaluations/${reference}/confirm`, { statut: 'ECHOUEE' }).expect(200);
     const b = await api.post(`/aml/v1/evaluations/${reference}/confirm`, { statut: 'ECHOUEE' }).expect(200);
-    expect(b.body).toEqual(a.body);
+    expect(a.body).toEqual(premiereConfirmation);
+    expect(b.body).toEqual(premiereConfirmation);
     expect((await compteurJour()).cumul).toBe(0n);
   });
 

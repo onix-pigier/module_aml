@@ -4,6 +4,7 @@ import { demande, numeroCI } from './support/donnees.js';
 
 describe('Scénario 7 — Idempotence (même clé rejouée)', () => {
   let r: Recette;
+  let premiereReponse: { reference: string };
   beforeAll(async () => {
     r = await demarrerApp();
     await remettreAZero(r);
@@ -20,16 +21,16 @@ describe('Scénario 7 — Idempotence (même clé rejouée)', () => {
     const rejeu = await api.post('/aml/v1/evaluations', d).expect(200);
 
     expect(rejeu.body).toEqual(premiere.body);
+    premiereReponse = premiere.body;
     expect(await r.prisma.transaction.count()).toBe(1);
     const compteur = await r.prisma.accumulation.findFirstOrThrow({ where: { valeurCible: num.e164, periode: 'JOUR', perimetre: 'TOUS' } });
     expect(compteur.cumul).toBe(100_000n);
     expect(compteur.nbTransactions).toBe(1);
   });
 
-  it('GET /transactions/{reference} rejoue la même réponse', async () => {
-    const t = await r.prisma.transaction.findFirstOrThrow();
-    const res = await plateforme(r.app).get(`/aml/v1/transactions/${t.reference}`).expect(200);
-    expect(res.body).toEqual(t.reponse);
+  it('GET /transactions/{reference} rejoue la réponse 200 d’origine', async () => {
+    const res = await plateforme(r.app).get(`/aml/v1/transactions/${premiereReponse.reference}`).expect(200);
+    expect(res.body).toEqual(premiereReponse);
   });
 
   it('même clé, contenu différent : 409, rien n’est modifié', async () => {
@@ -45,7 +46,8 @@ describe('Scénario 7 — Idempotence (même clé rejouée)', () => {
   it('deux envois simultanés de la même demande : une seule évaluation', async () => {
     const api = plateforme(r.app);
     r.horloge.avancer(30);
-    const d = demande({ serviceCode: 'MTN_CASHOUT', montant: 30_000, numeroOrigine: numeroCI().national }, r.horloge.maintenant());
+    const num = numeroCI();
+    const d = demande({ serviceCode: 'MTN_CASHOUT', montant: 30_000, numeroOrigine: num.national }, r.horloge.maintenant());
 
     const reponses = await Promise.all([api.post('/aml/v1/evaluations', d), api.post('/aml/v1/evaluations', d)]);
 
@@ -54,5 +56,8 @@ describe('Scénario 7 — Idempotence (même clé rejouée)', () => {
     expect(ok.length).toBeGreaterThanOrEqual(1);
     for (const res of ok) expect(res.body).toEqual(ok[0].body);
     expect(await r.prisma.transaction.count({ where: { reference: d.reference } })).toBe(1);
+    // Les compteurs ne sont alimentés qu'une fois.
+    const compteur = await r.prisma.accumulation.findFirstOrThrow({ where: { valeurCible: num.e164, periode: 'JOUR', perimetre: 'TOUS' } });
+    expect(compteur).toMatchObject({ cumul: 30_000n, nbTransactions: 1 });
   });
 });

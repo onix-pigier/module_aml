@@ -1,5 +1,5 @@
 // Scénario 14 : API de cumuls par période → cumul, maximum et reste exacts.
-// Format de réponse : [proposé] (AGENTS.md §12).
+// Format de réponse : [validé] (AGENTS.md §12).
 import { conformite, demarrerApp, plateforme, remettreAZero, uneFois, type Recette } from './support/app.js';
 import { demande, numeroCI } from './support/donnees.js';
 

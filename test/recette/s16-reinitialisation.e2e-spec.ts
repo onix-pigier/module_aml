@@ -1,5 +1,5 @@
 // Scénario 16 : réinitialisation des accumulateurs → refus sans motif ou sans confirmation ; remise à zéro tracée.
-// Corps { portee, motif, confirmer } et format de réponse : [proposé] (AGENTS.md §12).
+// Corps { portee, motif, confirmer } et format de réponse : [validé] (AGENTS.md §12).
 // Les transactions encore en réservation provisoire restent comptées (docs/api.md §V-2).
 import { conformite, DEBUT_RECETTE, demarrerApp, plateforme, remettreAZero, uneFois, type Recette } from './support/app.js';
 import { demande, numeroCI } from './support/donnees.js';
@@ -10,6 +10,7 @@ describe('Scénario 16 — Réinitialisation des accumulateurs', () => {
   const portee = { paysCode: 'CI', typeCible: 'TELEPHONE', valeurCible: num.national };
   const route = '/aml/v1/accumulations/reinitialisation';
   const motifReinit = 'Doublon de saisie constaté par la plateforme (recette)';
+  let refConfirmee: string;
 
   beforeAll(async () => {
     r = await demarrerApp();
@@ -22,6 +23,7 @@ describe('Scénario 16 — Réinitialisation des accumulateurs', () => {
     // 300 000 F confirmés + 100 000 F en réservation provisoire = 400 000 F sur la journée.
     const d1 = demande({ serviceCode: 'MTN_CASHOUT', montant: 300_000, numeroOrigine: num.national }, r.horloge.maintenant());
     await api.post('/aml/v1/evaluations', d1).expect(200);
+    refConfirmee = d1.reference;
     await api.post(`/aml/v1/evaluations/${d1.reference}/confirm`, { statut: 'REUSSIE' }).expect(200);
     r.horloge.avancer(15);
     await api
@@ -31,6 +33,14 @@ describe('Scénario 16 — Réinitialisation des accumulateurs', () => {
 
   const compteurJour = () =>
     r.prisma.accumulation.findFirstOrThrow({ where: { typeCible: 'TELEPHONE', valeurCible: num.e164, periode: 'JOUR', perimetre: 'TOUS' } });
+
+  it('REUSSIE : réservations CONFIRMEE et statut opérationnel REUSSIE', async () => {
+    await preparer();
+    const t = await r.prisma.transaction.findUniqueOrThrow({ where: { reference: refConfirmee }, include: { alimenter: true } });
+    expect(t.statutOperationnel).toBe('REUSSIE');
+    expect(t.alimenter).toHaveLength(8);
+    expect(t.alimenter.every((a) => a.etat === 'CONFIRMEE')).toBe(true);
+  });
 
   it('sans nom d’utilisateur : 400', async () => {
     await preparer();

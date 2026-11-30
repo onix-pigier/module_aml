@@ -54,7 +54,7 @@ export function plateforme(app: INestApplication) {
 
 /**
  * Appels du service conformité : clé d'API + nom de l'utilisateur (AGENTS.md §12).
- * [proposé] en-tête `x-utilisateur`.
+ * [validé] en-tête `x-utilisateur` (absent = 400).
  */
 export function conformite(app: INestApplication, utilisateur: string) {
   const http = app.getHttpServer();
