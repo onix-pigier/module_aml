@@ -36,6 +36,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            interface-admin/package-lock.json
       - run: npm ci
       - run: npx prisma generate
       - name: Typage
@@ -43,8 +46,10 @@ jobs:
       - run: npm run lint
       - name: Tests unitaires
         run: npm test
-      - name: Construction (fichiers de /admin copiés dans dist)
-        run: npm run build && test -f dist/admin/public/index.html && test -f dist/admin/public/admin.js
+      - name: Construction de l'API
+        run: npm run build
+      - name: Interface /admin (Next.js) — typage et export statique
+        run: npm run build:admin && npm --prefix interface-admin run lint && test -f interface-admin/out/index.html
       - name: Recette e2e (16 scénarios) et intégration
         run: npm run test:e2e
 

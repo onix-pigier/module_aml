@@ -10,3 +10,6 @@ bench
 docs
 src/generated
 *.tsbuildinfo
+interface-admin/node_modules
+interface-admin/.next
+interface-admin/out
