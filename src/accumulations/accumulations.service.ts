@@ -26,6 +26,8 @@ export interface ResultatConfirmation {
 export interface ResultatExpiration {
   liberees: number;
   references: string[];
+  /** Références dont la libération a échoué (verrou indisponible, invariant violé…) : retentées au prochain passage. */
+  echecs: string[];
 }
 
 const COLONNES_COMPTEUR = Prisma.raw(`
@@ -52,6 +54,13 @@ const ORDRE_VERROUILLAGE = Prisma.raw(`
  *     RETURNING) : seules les lignes effectivement passées d'un état à l'autre modifient les
  *     compteurs. Aucune double libération ni double confirmation possible.
  * Les méthodes qui reçoivent un `tx` doivent être appelées dans `PrismaService.enTransaction`.
+ *
+ * Condition de l'absence d'interblocage : UNE seule acquisition de verrous de compteurs par
+ * transaction SQL (un seul appel à `verrouiller`, ou un seul `liberer` / `confirmer`), sans
+ * compteur verrouillé auparavant, et une seule référence par transaction. Dans `enTransaction`,
+ * n'utiliser que `tx`, jamais `this.prisma` (sinon on attend sa propre transaction).
+ * Verrous `FOR NO KEY UPDATE` : ils sérialisent les écrivains de compteurs sans bloquer les
+ * `FOR KEY SHARE` posés par les clés étrangères (ALIMENTER, COMPARER).
  */
 @Injectable()
 export class AccumulationsService {
@@ -90,7 +99,7 @@ export class AccumulationsService {
       SELECT ${COLONNES_COMPTEUR} FROM accumulation
       WHERE ("code_Pays", "typeCib_Acc", "valCib_Acc", "perim_Acc", "period_Acc", "tranche_Acc") IN (${Prisma.join(tuples)})
       ORDER BY ${ORDRE_VERROUILLAGE}
-      FOR UPDATE`;
+      FOR NO KEY UPDATE`;
 
     if (compteurs.length !== triees.length) {
       throw new Error(`verrouillage : ${compteurs.length} compteurs trouvés pour ${triees.length} attendus`);
@@ -179,11 +188,19 @@ export class AccumulationsService {
       WHERE a."etat_Res" = 'PROVISOIRE' AND t."dateEval_Trans" < ${limite}
       ORDER BY 1`;
     const references: string[] = [];
+    const echecs: string[] = [];
     for (const { reference } of candidates) {
-      const liberees = await this.prisma.enTransaction((tx) => this.liberer(tx, reference));
-      if (liberees > 0) references.push(reference);
+      try {
+        const liberees = await this.prisma.enTransaction((tx) => this.liberer(tx, reference));
+        if (liberees > 0) references.push(reference);
+      } catch (erreur) {
+        // Journal sans donnée sensible : référence et code d'erreur seulement.
+        const code = (erreur as { code?: string }).code ?? (erreur as Error).name;
+        this.logger.error(`Expiration de la réservation ${reference} impossible (${code}) : retentée au prochain passage`);
+        echecs.push(reference);
+      }
     }
-    return { liberees: references.length, references };
+    return { liberees: references.length, references, echecs };
   }
 
   /**
@@ -201,15 +218,19 @@ export class AccumulationsService {
   }
 
   /**
-   * Heure d'évaluation de la dernière transaction autorisée et non libérée d'un numéro, en
-   * origine ou en destination, toutes tranches confondues (délai minimal, AGENTS.md §12).
-   * Les compteurs du numéro doivent être verrouillés par l'appelant.
+   * Heure d'évaluation de la dernière transaction autorisée et non libérée d'un numéro dans un
+   * pays, en origine ou en destination, toutes tranches confondues (délai minimal, AGENTS.md §12).
+   * Filtrée sur le pays pour rester dans la portée du verrou : les compteurs du numéro sont
+   * rattachés au pays et doivent être verrouillés par l'appelant.
+   * Limite connue : deux évaluations d'un même numéro de part et d'autre d'un lundi 1er à 00:00 UTC
+   * (heure, jour, semaine et mois changent ensemble) ne partagent aucun compteur.
    */
-  async derniereOperation(tx: Tx, telephone: string): Promise<Date | null> {
+  async derniereOperation(tx: Tx, paysCode: string, telephone: string): Promise<Date | null> {
     const [{ derniere }] = await tx.$queryRaw<{ derniere: Date | null }[]>`
       SELECT max(t."dateEval_Trans") AS derniere
       FROM "transaction" t
       WHERE (t."numOrig_Trans" = ${telephone} OR t."numDest_Trans" = ${telephone})
+        AND t."code_Pays" = ${paysCode}
         AND t."verdict_Trans" = 'AUTORISEE'
         AND EXISTS (SELECT 1 FROM alimenter a WHERE a."ref_Trans" = t."ref_Trans" AND a."etat_Res" <> 'LIBEREE')`;
     return derniere;
@@ -232,7 +253,7 @@ export class AccumulationsService {
     await tx.$queryRaw`
       SELECT "num_Acc" FROM accumulation WHERE "num_Acc" IN (${Prisma.join([...numeros])})
       ORDER BY ${ORDRE_VERROUILLAGE}
-      FOR UPDATE`;
+      FOR NO KEY UPDATE`;
   }
 
   private async ajuster(tx: Tx, numeros: readonly string[], montant: bigint, typeService: TypeService, sens: 1 | -1) {

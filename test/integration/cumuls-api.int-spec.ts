@@ -83,10 +83,10 @@ describe('API de cumuls (module 3)', () => {
   });
 
   it('POST /reservations/expirer : libère les réservations expirées (horloge du module)', async () => {
-    await plateforme(r.app).post('/aml/v1/reservations/expirer').expect(200, { liberees: 0, references: [] });
+    await plateforme(r.app).post('/aml/v1/reservations/expirer').expect(200, { liberees: 0, references: [], echecs: [] });
     r.horloge.avancer(901);
     const res = await plateforme(r.app).post('/aml/v1/reservations/expirer').expect(200);
-    expect(res.body).toEqual({ liberees: 3, references: ['API-1', 'API-2', 'API-3'] });
+    expect(res.body).toEqual({ liberees: 3, references: ['API-1', 'API-2', 'API-3'], echecs: [] });
     const c = await r.prisma.accumulation.findFirstOrThrow({ where: { valeurCible: num.e164, perimetre: 'TOUS', periode: 'JOUR' } });
     expect(c).toMatchObject({ nbTransactions: 0, cumul: 0n, solde: 0n });
     r.horloge.regler(DEBUT_RECETTE);
