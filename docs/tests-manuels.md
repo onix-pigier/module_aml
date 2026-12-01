@@ -1,21 +1,34 @@
 # Tester l'API à la main (curl, Postman, Insomnia)
 
-Prérequis : l'API tourne (voir le [README](../README.md)) sur une base où le seed est chargé. Les exemples supposent une base sans activité : les cumuls d'une base déjà utilisée changent les scores.
+Prérequis : l'API tourne en local (voir le [README](../README.md), « Démarrer en local »). Les résultats annoncés supposent des données vierges : pour repartir de zéro, voir « Repartir de données vierges » dans le README.
 
-## Postman ou Insomnia
+Dans toute la suite, **la clé d'API est la valeur de `API_KEYS` du fichier `.env`** (ou l'une d'elles, s'il y en a plusieurs séparées par des virgules).
 
-1. Importer le document OpenAPI depuis l'URL `http://localhost:3000/docs-json` (Postman : *Import → Link* ; Insomnia : *Import → URL*). Les routes arrivent groupées par domaine, avec un exemple de corps pour chaque requête.
-2. Définir l'authentification de la collection : *API Key*, en-tête `x-api-key`, valeur = une des clés de `API_KEYS` du fichier `.env`.
-3. Pour les routes du service conformité (cumuls, réinitialisation, liste noire, alertes, transactions signalées), ajouter l'en-tête `x-utilisateur` (votre nom, enregistré comme auteur).
+## Postman
 
-La page `http://localhost:3000/docs` permet aussi d'essayer chaque route depuis le navigateur (bouton *Authorize*).
+1. *Import* → *Link* → `http://localhost:3000/docs-json` → *Import* : une collection « Module AML InTouch » est créée, avec les routes groupées par domaine et un exemple de corps pour chaque requête.
+2. Ouvrir la collection → onglet *Variables* : mettre `baseUrl` à `http://localhost:3000` (la créer si elle n'existe pas), puis *Save*.
+3. Onglet *Authorization* de la collection : type *API Key*, *Key* = `x-api-key`, *Value* = votre clé, *Add to* = *Header*, puis *Save*. Chaque requête hérite de cette authentification (*Inherit auth from parent*).
+4. Routes du service conformité (cumuls, réinitialisation, liste noire, alertes, transactions signalées) : renseigner l'en-tête `x-utilisateur` proposé par la requête (votre nom, enregistré comme auteur). Absent = 400.
+5. Envoyer *Évaluer une transaction avant exécution* : l'exemple fourni (paiement marchand de 15 000 F) répond `AUTORISEE`, score 10. Changer `reference` et `cleIdempotence` à chaque nouvel essai ; sinon, c'est le rejeu de l'idempotence.
+
+## Insomnia
+
+1. *Create* → *Import* → *URL* → `http://localhost:3000/docs-json` : un document de conception et sa collection de requêtes sont créés.
+2. Environnement (*Base Environment*) : mettre `base_url` à `http://localhost:3000` (le créer si besoin).
+3. Dossier racine de la collection → *Auth* : *API Key*, *Key* = `x-api-key`, *Value* = votre clé, *Add to* = *Header*. Sinon, ajouter l'en-tête `x-api-key` à chaque requête.
+4. Routes du service conformité : en-tête `x-utilisateur` (votre nom).
+
+## Navigateur (Swagger)
+
+`http://localhost:3000/docs` → *Authorize* → coller la clé → *Try it out* sur chaque route. L'en-tête `x-utilisateur` est proposé dans le formulaire des routes du service conformité.
 
 ## curl
 
-Variables utilisées par toutes les commandes :
+Variables utilisées par toutes les commandes (remplacer la clé) :
 
 ```bash
-BASE=http://localhost:3000/aml/v1; CLE='remplacer-par-une-cle-de-API_KEYS'
+BASE=http://localhost:3000/aml/v1; CLE='VOTRE_CLE'
 ```
 
 ### Référentiel
