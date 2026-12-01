@@ -13,8 +13,10 @@ docker compose up -d
 ```
 
 ```bash
-npm ci && npx prisma migrate deploy && npx prisma db seed
+npm ci && npx prisma generate && npx prisma migrate deploy && npx prisma db seed
 ```
+
+Après chaque `git pull` qui apporte une migration : `npx prisma migrate deploy` puis `npx prisma generate`. Prisma 7 ne régénère plus le client automatiquement (`src/generated/prisma`, non versionné) ; un client périmé donne une erreur de compilation du type « Property 'dateLevee' does not exist ».
 
 ```bash
 npm run build:admin
