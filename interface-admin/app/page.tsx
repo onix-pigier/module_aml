@@ -108,7 +108,15 @@ export default function Administration() {
       setDialogue(false);
       setApercu(null);
       setResultat(r);
-      setMessage({ genre: 'succes', texte: `Réinitialisation enregistrée au nom de ${apercu.auteur}.` });
+      // Les tranches en cours sont recalculées à la confirmation : à cheval sur un changement d'heure
+      // (ou de jour…), elles peuvent différer de l'aperçu. Le résultat affiché est la trace exacte.
+      const tranches = (x: Resultat) => x.compteurs.map((c) => `${c.perimetre}|${c.periode}|${c.tranche}`).sort().join(',');
+      const decalage = tranches(r) !== tranches(apercu.resultat);
+      setMessage(
+        decalage
+          ? { genre: 'erreur', texte: `Réinitialisation enregistrée au nom de ${apercu.auteur}, mais les compteurs réinitialisés diffèrent de l'aperçu (changement d'heure ou de jour, ou nouveaux compteurs) : vérifiez le tableau avant / après ci-dessous.` }
+          : { genre: 'succes', texte: `Réinitialisation enregistrée au nom de ${apercu.auteur}.` },
+      );
       setCumuls(await consulterCumuls(ids, cibleConsultee!));
     }).finally(() => setDialogue(false));
   }

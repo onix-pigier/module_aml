@@ -27,7 +27,7 @@
 | Conteneur / CI | Docker (conteneur sans droits admin) / GitHub Actions |
 | Paquets | npm |
 
-Interdits sans demande explicite : Redis, file de messages, microservices, autre ORM, nouvelle dépendance « au cas où ».
+Interdits sans demande explicite : Redis, file de messages, microservices, autre ORM, nouvelle dépendance « au cas où ». `@nestjs/observe` (APM vers un service externe), `@nestjs/mau` et le script `nest deploy`, présents depuis l'initialisation, ont été retirés le 30/11/2026.
 
 ## 4. Architecture [validé]
 - Monolithe modulaire NestJS ; PostgreSQL est la seule source de vérité.
@@ -45,7 +45,8 @@ Sept tables d'association : `IMPLIQUER`, `ALIMENTER`, `EVALUER`, `CONCERNER`, `E
 - **[validé]** Colonnes ajoutées au MLD dans `TRANSACTION` : `cleIdem_Trans` (unique), `empreinte_Trans` (SHA-256 du contenu), `dateEval_Trans` (heure serveur UTC), `reponse_Trans` (réponse 200 figée, détail complet des mesures). `ident_Trans` en `text`.
 - **[validé]** `EVALUER` garde une ligne par règle : la mesure la plus consommée ; le détail complet est dans `reponse_Trans`.
 - **[validé]** `score_Trans` sans borne haute (l'annexe 2 fait foi, score 150) ; le « 0 à 100 » du dictionnaire est caduc.
-- **[validé]** `statTrait_Al` : `NOUVELLE`, `EN_COURS`, `TRAITEE`, `CLASSEE`.
+- **[validé]** `statTrait_Al` : `NOUVELLE`, `EN_COURS`, `TRAITEE`, `CLASSEE`. **[validé — 30/11/2026]** La V1 crée en `NOUVELLE`, consulte et filtre (BF11) ; aucune route de transition (traitement hors du module, exclusion « gestion de dossiers et investigation ») : évolution V2, `docs/evolutions.md`.
+- **[validé — 30/11/2026]** Colonne ajoutée au MLD dans `LISTE_NOIRE` : `dateLev_LN` (timestamptz, NULL), date de la levée effective, renseignée à l'étape 2 depuis `Horloge` et exposée `dateLevee` (tableau 4 de la spécification : les levées gardent auteur et date). Impact mémoire : dictionnaire, MLD et MPD de LISTE_NOIRE.
 - **[validé]** `serie_Acc` est conservée mais n'est **pas** source de vérité (voir §12, série de montants).
 - **[validé]** Téléphones normalisés en E.164 avec `libphonenumber-js` (numéro national lu dans le pays de la transaction) ; numéro invalide = 422.
 - **[proposé]** Modèles Prisma avec des noms lisibles, mappés sur les noms du MPD (`@@map` / `@map`), pour que la base corresponde aux figures du mémoire.
@@ -148,7 +149,8 @@ La recette remet les données transactionnelles à zéro avant de s'exécuter. L
 
 ## 12. Arbitrages d'implémentation
 **[validé — mémoire]**
-- Multi-pays : règles, compteurs et devise par pays (RG 27 à 37, scénario 13). L'hypothèse « un seul réseau CI » de l'ancien cahier est caduque.
+- Multi-pays : règles, compteurs et devise par pays (RG 27 à 37, scénario 13). L'hypothèse « un seul réseau CI » de l'ancien cahier est caduque. Ajouter un pays = données seulement (`docs/ajouter-un-pays.md`) ; **[validé — 30/11/2026]** au démarrage, un pays actif sans règle technique `R_LISTE_NOIRE…` active est signalé en erreur (RG 22) sans bloquer le démarrage (un pays mal configuré ne rend pas les autres indisponibles) ; une partie listée de ce pays reçoit un 500 sans verdict. Test : `test/integration/configuration.int-spec.ts`.
+- **[validé — 30/11/2026]** Hors V1, documentés dans `docs/evolutions.md` : montants en unités mineures (devises à centimes), règle « écart au profil habituel », pays de destination, screening étendu (correspondance approchée, sanctions, PPE). Limite connue : la confirmation d'une réinitialisation recalcule les tranches en cours (l'interface `/admin` signale un décalage avec l'aperçu ; contrat inchangé).
 - Agence ou partenaire inconnu ou inactif : 422. Pas de 403.
 - Journal sans table supplémentaire : évaluation = `TRANSACTION` + `EVALUER` (mesure, seuil, taux, résultat) ; réservations = `ALIMENTER.etat_Res` ; réinitialisation = colonnes `dateReinit_Acc`, `auteurReinit_Acc`, `motifReinit_Acc` (dernière réinitialisation par compteur) ; liste noire = `orig_LN`, `stat_LN`, `valLev_LN`. Conservation longue durée : hors V1.
 - Interface /admin et routes du service conformité : clé d'API **et nom de l'utilisateur**, enregistré comme auteur.
@@ -205,6 +207,7 @@ La recette remet les données transactionnelles à zéro avant de s'exécuter. L
 - [validé] BANNIR sur une cible PARTENAIRE : pas de type de liste noire pour un partenaire → blocage seul, journalisé.
 - [validé] Simulation : même pipeline dans une transaction SQL annulée, sous une référence interne `SIM-…` (aucun conflit d'idempotence) ; réponse avec la référence de la demande et `alertes: []`.
 - [validé] Partenaire de la transaction = partenaire de l'agence d'origine, sinon de l'agence de destination (si les deux agences ont des partenaires différents, celui de l'origine porte la transaction) ; un `partenaireCode` fourni doit être celui-là, sinon 422. Le partenaire de chaque agence présente doit être actif (422).
+- [validé] Annexes 1 à 3 rejouées à l'identique (score 150 et 24, motif d'alerte exact) : `test/recette/annexes.e2e-spec.ts`.
 - Latence : mesures de référence dans `docs/performance.md` (`bench/lancer.sh`, hors CI : application compilée dans Docker, client k6 dans un autre processus). 10 req/s × 60 s : p50 ≈ 66 ms, p99 225-400 ms, max < 0,75 s ; scénario 12 : dernière réponse ≈ 0,55-0,63 s (sérialisation voulue). Les tests ne portent pas de seuil de latence en charge.
 
 **Module 5 — confirmation** (`src/confirmations/`)
@@ -221,6 +224,8 @@ La recette remet les données transactionnelles à zéro avant de s'exécuter. L
 - [proposé] Nature d'un plafond (nombre ou montant) : la réponse de `/accumulations/cumuls` ne la donne pas ; l'interface la déduit (maximum < 1 000 = nombre). Ajouter un champ `mesure` serait un changement de contrat (§12), non fait.
 - [proposé] Réinitialisation : compteurs **existants** des tranches en cours de la cible (une période ou les quatre, tous périmètres) ; la série et le délai, calculés depuis TRANSACTION, ne sont pas remis à zéro.
 - [proposé] Liste noire : `GET` filtré par `statut` / `typeCible` (200 lignes au plus) ; inscription manuelle d'une cible déjà inscrite (active ou levée demandée) sur une portée qui la couvre = 409 ; l'auteur d'une inscription manuelle est tracé dans `desc_LN` (pas de colonne d'auteur au MLD).
+- [validé — revue du 30/11/2026] Pas de doublon en liste noire : toute inscription (manuelle, ou automatique par BANNIR) prend d'abord un verrou consultatif de transaction par cible (`pg_advisory_xact_lock`, clés triées ; identité = nom + prénom + date, et pièce), puis reprend l'inscription qui la couvre au lieu d'en créer une seconde (`src/liste-noire/inscriptions.ts`) : une inscription manuelle est refusée (409) si une inscription ACTIVE ou LEVEE_DEMANDEE la couvre ; un bannissement automatique ne reprend qu'une inscription ACTIVE (une levée déjà demandée ne doit pas effacer, une fois validée, un bannissement plus récent ; la partie a alors deux inscriptions en vigueur, donc deux alertes au contrôle des parties). Même critère de correspondance qu'au contrôle des parties. Pas d'index unique : une violation d'unicité serait lue comme un conflit d'idempotence. Ordre des verrous : une évaluation tient déjà les compteurs de ses cibles, puis prend en une fois, triées, les clés de toutes les cibles qu'elle bannit et de l'identité déclarée (les clés ne portent pas le pays : deux évaluations de pays différents peuvent viser les mêmes cibles) ; une inscription manuelle ne prend que les clés de sa cible. Tests : `test/integration/liste-noire.int-spec.ts`.
+- [validé — revue du 30/11/2026] Contraintes SQL : `liste_noire_cible_renseignee` (la colonne de la cible est renseignée selon `typeCib_LN`) et `transaction_montant_positif` ; index `numPiece_LN` et `dateH_Al` (migration `20261201010000_coherence_liste_noire`).
 - **[validé — 30/11/2026]** `valLev_LN` reste en **VARCHAR(50)** comme au MLD (migration `20261130050000_validation_levee_mld`, qui annule le passage à 103) : pour une levée, le nom du demandeur et celui du validateur font 23 caractères au plus (23 + « / » + 23 = 49), sinon 422 ; jamais de troncature (s10).
 - [proposé] Alertes : filtres `statut` et `agence` (agence impliquée, IMPLIQUER ; inconnue = 422). Transactions signalées : AUTORISEE avec `signalee: true` dans `reponse_Trans` (pas de colonne ajoutée), filtre `paysCode`, plus récentes d'abord.
 

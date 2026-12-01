@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, Logger, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, NotFoundException, type OnApplicationBootstrap, UnprocessableEntityException } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import type { Agence, ListeNoire, TypeCible, TypeService } from '../generated/prisma/client.js';
 import { AccumulationsService, type Compteur } from '../accumulations/accumulations.service.js';
@@ -8,6 +8,7 @@ import { Horloge } from '../common/horloge.js';
 import { dateFrancaise, normaliserNom, normaliserPiece } from '../common/identite.js';
 import { versNombre } from '../common/taux.js';
 import { normaliserTelephone } from '../common/telephone.js';
+import { inscriptionCouvrante, verrouillerCibles, type CibleInscription } from '../liste-noire/inscriptions.js';
 import { PrismaService, type Tx } from '../prisma/prisma.service.js';
 import type { DemandeEvaluation } from './demande.schema.js';
 import { empreinteDemande } from './empreinte.js';
@@ -84,7 +85,7 @@ class AnnulationSimulation extends Error {
  * Une erreur technique remonte (500 / 503) : jamais d'autorisation implicite.
  */
 @Injectable()
-export class EvaluationsService {
+export class EvaluationsService implements OnApplicationBootstrap {
   private readonly logger = new Logger(EvaluationsService.name);
 
   constructor(
@@ -92,6 +93,28 @@ export class EvaluationsService {
     private readonly horloge: Horloge,
     private readonly accumulations: AccumulationsService,
   ) {}
+
+  /**
+   * Configuration (RG 22) : tout pays actif doit avoir sa règle technique de liste noire, sinon une
+   * partie listée de ce pays produit une erreur 500 au lieu d'un verdict (`bloquerPartiesListees`,
+   * jamais d'autorisation). Signalé au démarrage en erreur, pays par pays, sans empêcher le
+   * démarrage : un pays mal configuré ne doit pas rendre les autres pays indisponibles.
+   */
+  async onApplicationBootstrap(): Promise<void> {
+    const incomplets = await this.prisma.pays.findMany({
+      where: { statut: 'ACTIF', regles: { none: CRITERE_REGLE_LISTE_NOIRE } },
+      select: { code: true },
+      orderBy: { code: 'asc' },
+    });
+    if (incomplets.length > 0) {
+      const codes = incomplets.map((p) => p.code);
+      this.logger.error(
+        `Pays actifs sans règle technique de liste noire (RG 22) : ${codes.join(', ')}. Une partie listée de ces pays produira ` +
+          `une erreur 500 sans verdict. Créer une règle active sans cible dont le code commence par R_LISTE_NOIRE ` +
+          `(ex. R_LISTE_NOIRE_${codes[0]}) : voir docs/ajouter-un-pays.md`,
+      );
+    }
+  }
 
   evaluer(demande: DemandeEvaluation): Promise<ReponseEvaluation> {
     return this.executer(demande, false);
@@ -389,7 +412,8 @@ export class EvaluationsService {
         if (regle.nbMax !== null || regle.cumulMax !== null || regle.serieMax !== null) {
           if (regle.periode === null) throw new Error(`${regle.code} : plafond par période sans période`);
           compteur = parCle.get(cleTexte(cible.typeCible, cible.valeur, regle.perimetre, regle.periode, cleTranche(regle.periode, instant))) ?? null;
-          if (!compteur) throw new Error(`${regle.code} : compteur non verrouillé pour ${cible.typeCible} ${cible.valeur}`);
+          // Message sans la valeur de la cible : il finit dans le journal (pas de numéro de téléphone).
+          if (!compteur) throw new Error(`${regle.code} : compteur non verrouillé pour une cible ${cible.typeCible}`);
           comparer.set(`${regle.code}|${compteur.numero}`, { regleCode: regle.code, accumulationNumero: compteur.numero });
           if (regle.serieMax !== null) serie = await this.accumulations.serie(tx, compteur.numero, ctx.montant);
         }
@@ -446,7 +470,15 @@ export class EvaluationsService {
   private async alerter(tx: Tx, ctx: ContexteEvaluation, reference: string, instant: Date, mesures: Mesure[]): Promise<AlerteReponse[]> {
     const alertes: AlerteReponse[] = [];
     let identiteInscrite = false;
-    for (const ms of grouper(mesures.filter((m) => m.violee), (m) => `${m.regle.code}|${m.cible.typeCible}|${m.cible.valeur}`).values()) {
+    const groupes = [...grouper(mesures.filter((m) => m.violee), (m) => `${m.regle.code}|${m.cible.typeCible}|${m.cible.valeur}`).values()];
+    // Toutes les cibles à bannir (et l'identité déclarée) sont verrouillées en une fois, clés triées,
+    // avant toute inscription : deux évaluations (de pays différents, donc sans compteur commun) qui
+    // bannissent les mêmes cibles dans un ordre différent ne peuvent pas s'interbloquer.
+    const aBannir = groupes.map(laPlusConsommee).filter((m) => m.regle.consequence === 'BANNIR' && m.cible.typeCible !== 'PARTENAIRE');
+    if (aBannir.length > 0) {
+      await verrouillerCibles(tx, [...aBannir.map(cibleDeMesure), ...(ctx.identite ? [cibleIdentite(ctx.identite)] : [])]);
+    }
+    for (const ms of groupes) {
       const m = laPlusConsommee(ms);
       const motif = tronquer(
         `[${m.regle.code}] ${m.regle.intitule} — ${m.cible.typeCible} ${m.cible.valeur} — ${LIBELLE_MESURE[m.type]} : ` +
@@ -479,7 +511,15 @@ export class EvaluationsService {
     return alertes;
   }
 
+  /**
+   * Inscription automatique « tous services » (RG 33) de la cible qui a violé une règle BANNIR, sous
+   * verrou de la cible (pris par `alerter`) : si une inscription en vigueur la couvre déjà (autre règle BANNIR de la même
+   * évaluation, inscription manuelle simultanée), elle est reprise au lieu d'être doublée.
+   */
   private async inscrire(tx: Tx, ctx: ContexteEvaluation, m: Mesure, motif: string, instant: Date): Promise<string> {
+    // Verrou de la cible déjà pris par `alerter`.
+    const existante = await inscriptionCouvrante(tx, cibleDeMesure(m), null, ['ACTIVE']);
+    if (existante) return existante.numero;
     const inscription = await tx.listeNoire.create({
       data: {
         typeCible: m.cible.typeCible === 'TELEPHONE' ? 'TELEPHONE' : 'AGENCE',
@@ -494,8 +534,11 @@ export class EvaluationsService {
     return inscription.numero;
   }
 
+  /** Inscription de l'identité déclarée, sous verrou de l'identité et de sa pièce (pris par `alerter`), sans doublon. */
   private async inscrireIdentite(tx: Tx, identite: IdentiteNormalisee, m: Mesure, motif: string, instant: Date): Promise<void> {
     const date = dateFrancaise(identite.dateNaissance);
+    // Verrou de l'identité déjà pris par `alerter`.
+    if (await inscriptionCouvrante(tx, cibleIdentite(identite), null, ['ACTIVE'])) return;
     await tx.listeNoire.create({
       data: {
         typeCible: 'IDENTITE',
@@ -524,7 +567,7 @@ export class EvaluationsService {
   /** Règle technique d'alerte sur partie listée (RG 22) : règle active du pays, sans cible, code préfixé. */
   private regleListeNoire(paysCode: string) {
     return this.prisma.regleAml.findFirst({
-      where: { paysCode, statut: 'ACTIF', cible: null, code: { startsWith: 'R_LISTE_NOIRE' } },
+      where: { paysCode, ...CRITERE_REGLE_LISTE_NOIRE },
       orderBy: { code: 'asc' },
     });
   }
@@ -670,3 +713,21 @@ function cleTexte(typeCible: string, valeur: string, perimetre: string, periode:
 function tronquer(texte: string, max = 255): string {
   return texte.length <= max ? texte : `${texte.slice(0, max - 1)}…`;
 }
+
+/** Cible de liste noire d'une mesure violée (téléphone ou agence ; jamais un partenaire). */
+function cibleDeMesure(m: Mesure): CibleInscription {
+  return m.cible.typeCible === 'TELEPHONE' ? { typeCible: 'TELEPHONE', telephone: m.cible.valeur } : { typeCible: 'AGENCE', agenceCode: m.cible.valeur };
+}
+
+function cibleIdentite(identite: IdentiteNormalisee): CibleInscription {
+  return {
+    typeCible: 'IDENTITE',
+    nom: identite.nom,
+    prenoms: identite.prenom,
+    date: dateFrancaise(identite.dateNaissance),
+    numeroPiece: identite.numeroPiece ?? null,
+  };
+}
+
+/** Règle technique de liste noire d'un pays (RG 22) : active, sans cible, code préfixé R_LISTE_NOIRE. */
+const CRITERE_REGLE_LISTE_NOIRE = { statut: 'ACTIF', cible: null, code: { startsWith: 'R_LISTE_NOIRE' } } as const;

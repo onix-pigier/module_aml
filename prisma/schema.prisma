@@ -334,6 +334,7 @@ model Alerte {
 
   @@index([transactionRef])
   @@index([statutTraitement, dateHeure])
+  @@index([dateHeure])
   @@map("alerte")
 }
 
@@ -357,6 +358,7 @@ model ListeNoire {
   dateInscription   DateTime            @default(now()) @map("dateIns_LN") @db.Timestamptz(3)
   statut            StatutListeNoire    @default(ACTIVE) @map("stat_LN")
   validationLevee   String?             @map("valLev_LN") @db.VarChar(50) // « demandeur / validateur » : noms de 23 caractères au plus
+  dateLevee         DateTime?           @map("dateLev_LN") @db.Timestamptz(3) // AJOUT : date de la levée effective (tableau 4)
   serviceCode       String?             @map("code_Serv") @db.VarChar(15) // null : tous services (RG 33)
   agenceCode        String?             @map("code_Ag") @db.VarChar(15)
 
@@ -367,6 +369,7 @@ model ListeNoire {
   @@index([telephone, statut])
   @@index([nom, prenoms, statut])
   @@index([agenceCode, statut])
+  @@index([numeroPiece])
   @@map("liste_noire")
 }
 

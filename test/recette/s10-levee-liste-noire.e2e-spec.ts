@@ -26,7 +26,8 @@ describe('Scénario 10 — Levée de liste noire en double validation', () => {
 
     const ev = await plateforme(r.app).post('/aml/v1/evaluations', transaction()).expect(200);
     expect(ev.body).toMatchObject({ verdict: 'BLOQUEE', score: 100, niveau: 'DEPASSE' });
-    expect(motif(ev.body, 'R_LISTE_NOIRE_CI')).toBeDefined();
+    expect(motif(ev.body, 'R_LISTE_NOIRE_CI')).toMatchObject({ resultat: 'VIOLEE', valeurMesuree: null, seuil: null, taux: null });
+    expect(ev.body.motifs).toHaveLength(1);
   });
 
   it('les routes du service conformité exigent le nom de l’utilisateur', async () => {
@@ -46,7 +47,7 @@ describe('Scénario 10 — Levée de liste noire en double validation', () => {
 
   it('étape 1 : demande de levée par agent.alice', async () => {
     const res = await conformite(r.app, 'agent.alice').post(`/aml/v1/liste-noire/${numero}/levee/demande`).expect(200);
-    expect(res.body).toMatchObject({ numero, statut: 'LEVEE_DEMANDEE', validationLevee: 'agent.alice' });
+    expect(res.body).toMatchObject({ numero, statut: 'LEVEE_DEMANDEE', validationLevee: 'agent.alice', dateLevee: null });
   });
 
   it('étape 2 par le demandeur lui-même : refusée (422), l’inscription reste en attente', async () => {
@@ -57,7 +58,8 @@ describe('Scénario 10 — Levée de liste noire en double validation', () => {
 
   it('étape 2 par un second validateur : inscription levée, auteurs tracés', async () => {
     const res = await conformite(r.app, 'agent.bob').post(`/aml/v1/liste-noire/${numero}/levee/validation`).expect(200);
-    expect(res.body).toMatchObject({ numero, statut: 'LEVEE', validationLevee: 'agent.alice / agent.bob' });
+    // Tableau 4 : la levée garde ses auteurs et sa date (horloge du module).
+    expect(res.body).toMatchObject({ numero, statut: 'LEVEE', validationLevee: 'agent.alice / agent.bob', dateLevee: r.horloge.maintenant().toISOString() });
   });
 
   it('après la levée, le numéro peut de nouveau transiger', async () => {

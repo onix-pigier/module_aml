@@ -1,7 +1,7 @@
 import { ConsoleLogger, Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
-import { AppModule, ObserveInstrument } from './app.module.js';
+import { AppModule } from './app.module.js';
 import type { Env } from './config/env.js';
 import { publierDocumentation } from './documentation/openapi.js';
 
@@ -19,7 +19,6 @@ process.on('uncaughtException', (erreur) => {
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
-    instrument: ObserveInstrument,
     // Production : une ligne JSON par événement sur la sortie standard, collectée par la plateforme.
     logger: new ConsoleLogger({ json: process.env.NODE_ENV === 'production' }),
   });

@@ -33,8 +33,9 @@ describe('Scénario 5 — Règle d’interdiction (2 500 000 F)', () => {
     const blocage = res.body.alertes.find((a: { consequence: string }) => a.consequence === 'BLOCAGE');
     expect(bannissement.motif).toContain('[R_INTERDICTION]');
     // RG 23 : l'alerte de bannissement porte l'inscription qu'elle provoque (champ présent et non nul).
-    expect(bannissement.listeNoire).toEqual(expect.any(String));
-    expect(await r.prisma.listeNoire.findUnique({ where: { numero: bannissement.listeNoire } })).not.toBeNull();
+    // Choix 2 : c'est l'inscription du numéro (TELEPHONE), pas celle de l'identité.
+    const inscriptionNumero = await r.prisma.listeNoire.findFirstOrThrow({ where: { typeCible: 'TELEPHONE', telephone: num.e164 } });
+    expect(bannissement.listeNoire).toBe(inscriptionNumero.numero);
     expect(blocage.motif).toContain('[R_CUMUL_JOUR_NUMERO]');
     expect(blocage.listeNoire).toBeNull();
   });
@@ -84,7 +85,8 @@ describe('Scénario 5 — Règle d’interdiction (2 500 000 F)', () => {
     );
     const res = await plateforme(r.app).post('/aml/v1/evaluations', d).expect(200);
     expect(res.body).toMatchObject({ verdict: 'BLOQUEE', score: 100, niveau: 'DEPASSE' });
-    expect(motif(res.body, 'R_LISTE_NOIRE_CI')).toBeDefined();
+    expect(motif(res.body, 'R_LISTE_NOIRE_CI')).toMatchObject({ resultat: 'VIOLEE', valeurMesuree: null, seuil: null, taux: null });
+    expect(res.body.motifs).toHaveLength(1);
   });
 
   it('nom et prénom seuls ne suffisent pas : autre date de naissance → pas de correspondance', async () => {
