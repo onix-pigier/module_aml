@@ -30,6 +30,7 @@
 Interdits sans demande explicite : Redis, file de messages, microservices, autre ORM, nouvelle dépendance « au cas où ». `@nestjs/observe` (APM vers un service externe), `@nestjs/mau` et le script `nest deploy`, présents depuis l'initialisation, ont été retirés le 30/11/2026.
 
 - **Surcharge npm (01/12/2026)** : `"overrides": { "@prisma/config": { "effect": "3.22.5" } }` corrige GHSA-7589-6fvf-x4pw (ReDoS ; `@prisma/config` 7.10.1 épingle `effect` 3.20.0) sans rétrograder Prisma en 6.12 comme le proposait `npm audit fix --force`. Paquets de développement seulement (absents de l'image d'exécution). **À retirer** dès qu'une version 7.x de `@prisma/config` dépend d'`effect` ≥ 3.22.5, sinon la surcharge le rétrograderait. `npm audit` est à 0 à la racine et dans `interface-admin/` (lockfile séparé, à auditer à part).
+- **Statistiques d'usage désactivées (01/12/2026)** : `@scarf/scarf` (installé par `swagger-ui-dist`, via `@nestjs/swagger`) envoie des statistiques d'usage à l'installation. Désactivé par `"scarfSettings": { "enabled": false }` dans `package.json` (vaut pour npm 10 dans Docker et la CI, qui ignore `allowScripts`), et refusé dans `allowScripts` (npm 11).
 
 ## 4. Architecture [validé]
 - Monolithe modulaire NestJS ; PostgreSQL est la seule source de vérité.
