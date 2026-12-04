@@ -12,7 +12,7 @@ export const Utilisateur = createParamDecorator((_data: unknown, ctx: ExecutionC
   const valeur = ctx.switchToHttp().getRequest<Request>().headers['x-utilisateur'];
   const nom = typeof valeur === 'string' ? valeur.trim() : '';
   if (nom.length === 0) {
-    throw new BadRequestException("En-tête x-utilisateur obligatoire (nom de l'utilisateur du service conformité)");
+    throw new BadRequestException("En-tête x-utilisateur obligatoire (nom de l'utilisateur, Exploitation)");
   }
   if (nom.length > LONGUEUR_MAX) {
     throw new BadRequestException(`En-tête x-utilisateur : ${LONGUEUR_MAX} caractères au plus`);

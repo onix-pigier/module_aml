@@ -9,6 +9,7 @@
 - Projet académique (licence pro, PIGIER) réalisé lors d'un stage au Groupe InTouch.
 - Module AML **indépendant, appelé par API** avant chaque transaction : il rend un verdict motivé, la plateforme garde la maîtrise de l'exécution.
 - Le module n'exécute jamais le paiement.
+- **[validé — encadreur, 04/12/2026]** Module M2M : le **seul acteur** de la conception est la plateforme de paiement. Le service conformité n'est pas un acteur ; l'interface `/admin` et les routes protégées par `x-utilisateur` sont des **outils d'exploitation** (textes visibles : « Exploitation »).
 - Objectif de performance : réponse en moins d'une seconde en charge normale.
 
 ## 2. Périmètre V1 [validé]
@@ -35,10 +36,13 @@ Interdits sans demande explicite : Redis, file de messages, microservices, autre
 - Conserver la structure et les conventions déjà présentes dans le dépôt.
 
 ## 5. Modèle de données [validé]
-Neuf tables d'entités : `PAYS`, `SERVICE`, `PARTENAIRE_RESEAU`, `AGENCE`, `TRANSACTION`, `REGLE_AML`, `ACCUMULATION`, `ALERTE`, `LISTE_NOIRE`.
-Sept tables d'association : `IMPLIQUER`, `ALIMENTER`, `EVALUER`, `CONCERNER`, `ENCADRER`, `VISER`, `COMPARER`.
+**[validé — encadreur, 04/12/2026]** MCD : **9 entités et 14 associations** (RG 1 à 17 de `docs/modele.md`).
+- Entités (une table chacune) : `PAYS`, `SERVICE`, `PARTENAIRE_RESEAU`, `AGENCE`, `TRANSACTION`, `REGLE_AML`, `ACCUMULATION`, `ALERTE`, `LISTE_NOIRE`.
+- 8 dépendances fonctionnelles (x,1), traduites en clés étrangères : RELEVER (Transaction → Service), BENEFICIER (Transaction → Partenaire), DEROULER (Transaction → Pays), APPLIQUER (Règle → Pays), RATTACHER (Accumulation → Pays), RAPPORTER (Alerte → Liste noire), APPARTENIR (Agence → Partenaire), CIBLER (Liste noire → Agence).
+- 6 associations composites (n,n), une table chacune : `IMPLIQUER`, `ALIMENTER`, `EVALUER`, `CONCERNER`, `ENCADRER`, `VISER`.
+- Relations supprimées du MCD : Service – Liste noire (la liste noire est **globale** : colonne `code_Serv` de `LISTE_NOIRE` retirée), Règle – Accumulation (table `COMPARER` retirée : journal jamais lu par le calcul des cumuls), Règle – Alerte et Alerte – Transaction (gardées au niveau physique, voir les écarts ci-dessous). Migration `20261204010000_liste_noire_globale_sans_comparer` (bases `aml` et `aml_test` vérifiées avant : aucune inscription limitée à un service, `comparer` vide).
 - Pas d'`ACTEUR_SURVEILLE`, `GUICHET`, `GUICHETIER`, `CLIENT`, `GROUPE_RESEAU` ni `BLOCAGE` (fusionné dans `ALERTE`).
-- Le pays porte la devise des seuils (RG 29, RG 37). Une transaction déclarée dans une autre devise est refusée sans être enregistrée.
+- Le pays porte la devise des seuils (RG 12, RG 15). Une transaction déclarée dans une autre devise est refusée sans être enregistrée.
 - Services : `PAYIN` (paiement marchand, cashout) et `PAYOUT` (cashin).
 - Les colonnes suivent le MLD de `docs/modele.md` (ex. `code_Reg`, `cible_Reg`, `seuilSig_Reg`, `tranche_Acc`, `etat_Res`, `valMes_Eval`…). Ajouter une colonne reste possible si un besoin validé l'exige ; ajouter une table, non.
 - Identité en liste noire : `nom_LN`, `pren_LN`, `dateLieuN_LN` (date et lieu de naissance), `numPiece_LN`.
@@ -48,6 +52,13 @@ Sept tables d'association : `IMPLIQUER`, `ALIMENTER`, `EVALUER`, `CONCERNER`, `E
 - **[validé]** `statTrait_Al` : `NOUVELLE`, `EN_COURS`, `TRAITEE`, `CLASSEE`. **[validé — 30/11/2026]** La V1 crée en `NOUVELLE`, consulte et filtre (BF11) ; aucune route de transition (traitement hors du module, exclusion « gestion de dossiers et investigation ») : évolution V2, `docs/evolutions.md`.
 - **[validé — 30/11/2026]** Colonne ajoutée au MLD dans `LISTE_NOIRE` : `dateLev_LN` (timestamptz, NULL), date de la levée effective, renseignée à l'étape 2 depuis `Horloge` et exposée `dateLevee` (tableau 4 de la spécification : les levées gardent auteur et date). Impact mémoire : dictionnaire, MLD et MPD de LISTE_NOIRE.
 - **[validé]** `serie_Acc` est conservée mais n'est **pas** source de vérité (voir §12, série de montants).
+
+### Écarts assumés entre conception et implémentation [validé — encadreur, 04/12/2026]
+- **Alerte rattachée à sa transaction au niveau physique** : `ALERTE.ref_Trans` (NOT NULL, clé étrangère vers `TRANSACTION`) est gardée alors que le MCD ne relie pas Alerte et Transaction. Justification : traçabilité d'une alerte (quelle évaluation l'a produite), filtre des alertes par agence via `IMPLIQUER`, motif rejouable avec la réponse figée.
+- **Alerte rattachée à une règle au niveau physique** : `ALERTE.code_Reg` (NOT NULL, clé étrangère vers `REGLE_AML`) est gardée alors que le MCD ne relie pas Alerte et Règle. Justification : traçabilité (quelle règle a été violée). Conséquence : l'alerte d'une partie listée doit elle aussi porter une règle, d'où la règle technique `R_LISTE_NOIRE_<pays>` (famille INTERNE, sans cible, sans mesure) obligatoire pour chaque pays actif ; son absence est signalée au démarrage et donne un 500 sans verdict pour une partie listée de ce pays.
+- Ces deux colonnes figurent au MPD (`docs/modele.md`, tableau 24, annoté), pas au MLD issu du MCD.
+- **Conséquence `BANNIR`** : valeur technique de la conséquence « interdiction » du mémoire (règle d'interdiction : blocage + inscription automatique en liste noire ; alerte `BANNISSEMENT`). `BLOQUER` = blocage seul (alerte `BLOCAGE`). Énumérations non renommées ; correspondance documentée dans `docs/modele.md` (dictionnaire).
+- Le code ne cite aucun numéro de RG : il nomme l'association ou l'énoncé de la règle (la numérotation du mémoire peut changer).
 - **[validé]** Téléphones normalisés en E.164 avec `libphonenumber-js` (numéro national lu dans le pays de la transaction) ; numéro invalide = 422.
 - **[proposé]** Modèles Prisma avec des noms lisibles, mappés sur les noms du MPD (`@@map` / `@map`), pour que la base corresponde aux figures du mémoire.
 - **[proposé]** Montants en entiers (`BigInt`, unité monétaire entière : XOF et GNF n'ont pas de subdivision). Jamais de flottant.
@@ -57,14 +68,14 @@ La transaction traverse les niveaux dans l'ordre. Dès qu'un niveau rejette ou b
 1. **Réception et vérification** : clé d'API, champs obligatoires, pays actif, devise du pays, cohérence nature / service, idempotence → 400, 401, 409, 422.
 2. **Contrôle des parties** : recherche en liste noire du téléphone, de l'agence et de l'identité (nom, prénom, date de naissance), des deux côtés, sur données normalisées → partie listée = BLOQUÉE.
 3. **Application des règles** : règles actives du pays, verrouillage des compteurs, mesures (montant unitaire, nombre, cumul par période, série de montants identiques, délai minimal) → taux de consommation par règle.
-4. **Décision** : une seule mesure violée suffit à bloquer (RG 39) → AUTORISÉE ou BLOQUÉE, score, signalement.
+4. **Décision** : une seule mesure violée suffit à bloquer (RG 17) → AUTORISÉE ou BLOQUÉE, score, signalement.
 5. **Alertes et journalisation** : une alerte par règle violée et par cible ; conséquence `BANNIR` = inscription automatique en liste noire ; journal de l'évaluation (mesures, seuils, motifs).
 6. **Après l'exécution** : `REUSSIE` confirme les cumuls réservés ; `ECHOUEE` ou `ANNULEE` les libère ; les réservations non confirmées expirent et sont libérées.
 7. **Administration** : consultation des cumuls, réinitialisation tracée, liste noire, suivi des alertes.
 
 ## 7. Règles, score et verdict [validé]
-- Règle = pays + périmètre (`PAYIN` / `PAYOUT` / `TOUS`) + période (`HEURE` / `JOUR` / `SEMAINE` / `MOIS`) + cible comptée (`TÉLÉPHONE` / `AGENCE` / `PARTENAIRE`) + plafonds (`nbMax`, `cumMax`, `montMax`, `serie`, `delai`) + conséquence (`BLOQUER` / `BANNIR`) + seuil de signalement.
-- Famille : `RÉGLEMENTAIRE` ou `INTERNE`. Le périmètre doit être compatible avec les services concernés (RG 38).
+- Règle = pays + périmètre (`PAYIN` / `PAYOUT` / `TOUS`) + période (`HEURE` / `JOUR` / `SEMAINE` / `MOIS`) + cible comptée (`TÉLÉPHONE` / `AGENCE` / `PARTENAIRE`) + plafonds (`nbMax`, `cumMax`, `montMax`, `serie`, `delai`) + conséquence (`BLOQUER` / `BANNIR` = « interdiction » du mémoire) + seuil de signalement.
+- Famille : `RÉGLEMENTAIRE` ou `INTERNE`. Le périmètre doit être compatible avec les services concernés (RG 16).
 - Une mesure est **violée si la valeur mesurée est strictement supérieure au seuil** (5/5 = 100 % reste autorisé).
 - Taux d'une mesure = valeur mesurée (transaction courante incluse) / seuil × 100. Le délai minimal n'a pas de taux (`null`, annexe 3).
 - **Score = taux le plus élevé, non plafonné** : ≤ 100 si autorisée, **au moins 100 si bloquée** (annexe 2 : score 150). Aucune mesure chiffrée = score 0. Formules exactes : §12.
@@ -102,8 +113,8 @@ La transaction traverse les niveaux dans l'ordre. Dès qu'un niveau rejette ou b
 - Authentification : en-tête `x-api-key`, HTTPS, secrets fournis par l'environnement, jamais dans le code ni dans les logs.
 - Requête d'évaluation : champs de l'annexe 1 (`reference`, `cleIdempotence`, `serviceCode`, `paysCode`, `natureOperation`, `montant`, `dateHeure`), complétés **[validé]** :
   - `numeroOrigine`, `numeroDestination`, `agenceOrigine`, `agenceDestination` : facultatifs ; au moins un numéro ou une agence, sinon 422 ;
-  - `partenaireCode` : facultatif, déduit de l'agence (RG 25) ; fourni et différent du partenaire de l'agence = 422 ;
-  - `devise` : facultative ; absente = devise du pays ; fournie et ≠ `dev_Pays` = 422 sans enregistrement (RG 37) ;
+  - `partenaireCode` : facultatif, déduit de l'agence (RG 10) ; fourni et différent du partenaire de l'agence = 422 ;
+  - `devise` : facultative ; absente = devise du pays ; fournie et ≠ `dev_Pays` = 422 sans enregistrement (RG 15) ;
   - `identiteDeclaree` : objet facultatif `{ nom, prenom, dateNaissance (AAAA-MM-JJ), lieuNaissance?, numeroPiece? }` = identité du client ; stockée normalisée dans `ident_Trans` ; en liste noire `dateLieuN_LN` = « JJ/MM/AAAA, lieu » ; correspondance sur nom + prénom + date de naissance normalisés (BF3), ou sur `numeroPiece` ;
   - `natureOperation` : `CASHIN` ↔ PAYOUT ; `CASHOUT` et `PAIEMENT_MARCHAND` ↔ PAYIN ; sinon 422.
 - Confirmation : corps `{ "statut": "REUSSIE" | "ECHOUEE" | "ANNULEE" }` (annexe 4). Même statut rejoué = même réponse ; statut contradictoire ou transaction BLOQUEE = 409.
@@ -149,11 +160,11 @@ La recette remet les données transactionnelles à zéro avant de s'exécuter. L
 
 ## 12. Arbitrages d'implémentation
 **[validé — mémoire]**
-- Multi-pays : règles, compteurs et devise par pays (RG 27 à 37, scénario 13). L'hypothèse « un seul réseau CI » de l'ancien cahier est caduque. Ajouter un pays = données seulement (`docs/ajouter-un-pays.md`) ; **[validé — 30/11/2026]** au démarrage, un pays actif sans règle technique `R_LISTE_NOIRE…` active est signalé en erreur (RG 22) sans bloquer le démarrage (un pays mal configuré ne rend pas les autres indisponibles) ; une partie listée de ce pays reçoit un 500 sans verdict. Test : `test/integration/configuration.int-spec.ts`.
+- Multi-pays : règles, compteurs et devise par pays (RG 11 à 13 et RG 15, scénario 13). L'hypothèse « un seul réseau CI » de l'ancien cahier est caduque. Ajouter un pays = données seulement (`docs/ajouter-un-pays.md`) ; **[validé — 30/11/2026]** au démarrage, un pays actif sans règle technique `R_LISTE_NOIRE…` active est signalé en erreur (écart assumé « alerte rattachée à une règle au niveau physique », §5) sans bloquer le démarrage (un pays mal configuré ne rend pas les autres indisponibles) ; une partie listée de ce pays reçoit un 500 sans verdict. Test : `test/integration/configuration.int-spec.ts`.
 - **[validé — 30/11/2026]** Hors V1, documentés dans `docs/evolutions.md` : montants en unités mineures (devises à centimes), règle « écart au profil habituel », pays de destination, screening étendu (correspondance approchée, sanctions, PPE). Limite connue : la confirmation d'une réinitialisation recalcule les tranches en cours (l'interface `/admin` signale un décalage avec l'aperçu ; contrat inchangé).
 - Agence ou partenaire inconnu ou inactif : 422. Pas de 403.
 - Journal sans table supplémentaire : évaluation = `TRANSACTION` + `EVALUER` (mesure, seuil, taux, résultat) ; réservations = `ALIMENTER.etat_Res` ; réinitialisation = colonnes `dateReinit_Acc`, `auteurReinit_Acc`, `motifReinit_Acc` (dernière réinitialisation par compteur) ; liste noire = `orig_LN`, `stat_LN`, `valLev_LN`. Conservation longue durée : hors V1.
-- Interface /admin et routes du service conformité : clé d'API **et nom de l'utilisateur**, enregistré comme auteur.
+- Interface /admin et routes d'exploitation : clé d'API **et nom de l'utilisateur**, enregistré comme auteur.
 
 **[proposé]**
 - Cible `TÉLÉPHONE` : chaque numéro présent (origine et destination) a ses propres compteurs. Bannissement : la cible qui a violé la règle `BANNIR`, plus l'identité déclarée si elle est fournie.
@@ -161,7 +172,7 @@ La recette remet les données transactionnelles à zéro avant de s'exécuter. L
 - **[validé]** Série de montants identiques : calculée depuis `TRANSACTION` (transactions non libérées, même cible, même tranche, même montant), sous le verrou des compteurs de la cible, comme le délai. `serie_Acc` n'est pas une source de vérité.
 - Heure de référence des tranches : heure du serveur en UTC (la Côte d'Ivoire et la Guinée sont en UTC+0) ; `dateHeure` du client est enregistrée mais ne choisit pas la tranche. Horloge injectable pour les tests.
 - Verrouillage : tri par clé naturelle (`code_Pays`, `typeCib`, `valCib`, `perim`, `period`, `tranche`) pour l'insertion comme pour le `FOR UPDATE` ; pool, `maxWait` et `timeout` Prisma réglés explicitement pour le scénario 12 ; tous les compteurs alimentés par la transaction (voir « Compteurs tenus ») sont verrouillés.
-- Alerte sur partie en liste noire : RG 22 impose une règle, donc une règle technique `R_LISTE_NOIRE` (famille INTERNE) dans le seed. La cible figure dans `motif_Al` (annexe 2).
+- Alerte sur partie en liste noire : toute alerte porte une règle (écart assumé « alerte rattachée à une règle au niveau physique », §5), donc une règle technique `R_LISTE_NOIRE` (famille INTERNE) dans le seed. La cible figure dans `motif_Al` (annexe 2).
 - Levée en deux étapes : étape 1 → `stat_LN` = `LEVEE_DEMANDEE`, `valLev_LN` = demandeur ; étape 2 refusée si validateur = demandeur, sinon `stat_LN` = `LEVEE` et `valLev_LN` = « demandeur / validateur ».
 - Réinitialisation (scénario 16) : corps `{ portee, motif, confirmer }` ; sans `confirmer: true`, la route renvoie seulement l'aperçu avant / après ; sans motif, 422.
 - **[validé]** Confirmation `REUSSIE` après expiration et libération : 200, le montant est recompté dans les cumuls sans nouvelle évaluation, et l'écart est journalisé.
@@ -174,7 +185,7 @@ La recette remet les données transactionnelles à zéro avant de s'exécuter. L
 - **Normalisation de l'identité** (nom, prénom ; liste noire et `ident_Trans`) : NFKD, diacritiques retirés, majuscules, lettres uniquement (ni espace ni ponctuation). Ex. « N’Guessan » → `NGUESSAN`, « Aya-Élise » → `AYAELISE`.
 
 - Recette **[validé]** (contrats non fixés par le mémoire, encodés dans `test/recette/`) :
-  - routes du service conformité : en-tête `x-utilisateur` (nom de l'utilisateur), absent = 400 ;
+  - routes d'exploitation : en-tête `x-utilisateur` (nom de l'utilisateur), absent = 400 ;
   - liste noire : `POST /liste-noire` → 201 `{ numero, typeCible, telephone, origine, statut, … }` ; levée par le demandeur = 422 ; validation sans demande ou déjà levée = 409 ;
   - cumuls : `GET /accumulations/cumuls?paysCode&typeCible&valeurCible` → `{ pays, devise, cible, periodes: [{ periode, tranche, perimetre, nbTransactions, montantCumule }], regles: [{ regle, periode, cumul, maximum, reste, taux }] }` ;
   - réinitialisation : portée `{ paysCode, typeCible, valeurCible, periode? }` ; réponse `{ apercu, compteurs: [{ cible, perimetre, periode, tranche, avant, apres }] }` ; la réinitialisation remet à zéro le confirmé et garde les réservations provisoires (docs/api.md §V-2) ;
@@ -190,7 +201,7 @@ La recette remet les données transactionnelles à zéro avant de s'exécuter. L
 - [proposé] Paramètres techniques (variables d'environnement, défauts) : `DB_POOL_MAX` 10, `DB_TX_MAX_WAIT_MS` 5000, `DB_TX_TIMEOUT_MS` 5000, `DB_LOCK_TIMEOUT_MS` 3000 (`SET LOCAL lock_timeout`, doit rester < timeout). Dépassement = erreur, jamais d'autorisation.
 - [validé] `POST /aml/v1/reservations/expirer` → 200 `{ liberees, references, echecs }` ; déclenché par un ordonnanceur externe (pas de dépendance de planification ajoutée). Expiration mesurée sur `dateEval_Trans` avec `Horloge` ; une réservation pile au TTL n'est pas expirée ; un échec sur une référence (verrou indisponible, invariant) est journalisé, listé dans `echecs` et n'interrompt pas les suivantes.
 - [validé] `GET /accumulations/cumuls` : `periodes` = 4 périodes × 3 périmètres (zéros si pas de compteur) ; `regles` = règles actives du pays, cible = typeCible, avec `cumMax` ou `nbMax` (une entrée par plafond) ; VISER / ENCADRER filtrent pour une agence ou un partenaire. Agence ou partenaire inconnu = 422. La consultation ne crée aucun compteur.
-- [proposé] Routes de consultation du service conformité avec `x-utilisateur` : `/accumulations/cumuls`, `/transactions-signalees`, `/alertes`, `/liste-noire`.
+- [proposé] Routes de consultation d'exploitation avec `x-utilisateur` : `/accumulations/cumuls`, `/transactions-signalees`, `/alertes`, `/liste-noire`.
 - Verrous `FOR NO KEY UPDATE` (sérialisent les écrivains de compteurs sans bloquer les `FOR KEY SHARE` des clés étrangères) ; transactions en READ COMMITTED imposé, avec `lock_timeout` et `statement_timeout` locaux.
 - Délai minimal limité au pays de la transaction (portée des compteurs qui le protègent). Limite connue : deux évaluations d'un même numéro de part et d'autre d'un lundi 1er à 00:00 UTC ne partagent aucun compteur.
 - **Conditions d'usage (revue de concurrence du module 3)** :
@@ -216,14 +227,14 @@ La recette remet les données transactionnelles à zéro avant de s'exécuter. L
 - ECHOUEE / ANNULEE après expiration : 200, rien à libérer ; une transaction ECHOUEE ou ANNULEE n'est jamais recomptée (REUSSIE ensuite = 409).
 
 **Documentation OpenAPI** (`src/documentation/openapi.ts`)
-- [validé] Swagger publié sur `/docs` (JSON : `/docs-json`) par `@nestjs/swagger`, depuis le code : corps et paramètres issus des schémas Zod, routes groupées par domaine, sécurité `x-api-key`, en-tête `x-utilisateur` sur les routes du service conformité, codes 200/201, 400, 401, 404, 409, 422, 500, 503. Page et document servis sans clé (aucune donnée). `/admin` exclu. Chaque corps de requête a un exemple (`.meta({ examples })` des schémas Zod), repris par Postman et Insomnia à l'import de `/docs-json` ; guide : `docs/tests-manuels.md`. Test : `test/documentation.e2e-spec.ts` (les 14 opérations de §9, ni plus ni moins ; exemples acceptés par l'API).
+- [validé] Swagger publié sur `/docs` (JSON : `/docs-json`) par `@nestjs/swagger`, depuis le code : corps et paramètres issus des schémas Zod, routes groupées par domaine, sécurité `x-api-key`, en-tête `x-utilisateur` sur les routes d'exploitation, codes 200/201, 400, 401, 404, 409, 422, 500, 503. Page et document servis sans clé (aucune donnée). `/admin` exclu. Chaque corps de requête a un exemple (`.meta({ examples })` des schémas Zod), repris par Postman et Insomnia à l'import de `/docs-json` ; guide : `docs/tests-manuels.md`. Test : `test/documentation.e2e-spec.ts` (les 14 opérations de §9, ni plus ni moins ; exemples acceptés par l'API).
 
 **Module 6 — administration** (`src/liste-noire/`, `src/alertes/`, `src/accumulations/reinitialisation.*`, `src/admin/`)
 - [validé] Interface `/admin` (docs/api.md chap. V, figures 16 à 18) : application Next.js 16 + Tailwind CSS 4 dans `interface-admin/` (dépendances propres, `npm run build:admin`), exportée en fichiers statiques (`output: 'export'`, `basePath: '/admin'`) et servie par `AdminModule` : un seul déployable, même origine que l'API, pas de CORS. Périmètre du mémoire : consultation des cumuls et réinitialisation (aperçu, puis dialogue de confirmation, puis avant / après). Elle n'appelle que `GET /pays`, `GET /accumulations/cumuls`, `POST /accumulations/reinitialisation`, avec la clé d'API et `x-utilisateur` saisis par l'utilisateur ; rien n'est conservé par le navigateur. Thème inspiré de l'identité InTouch (bleu `#2e52c7`, Hanken Grotesk, Raleway), sans logo ni contenu repris. Impact mémoire : recapturer les figures 16 à 18.
 - [proposé] Fichiers de `/admin` servis sans clé (`@Public()`, aucune donnée) depuis une liste blanche établie au démarrage (aucun chemin construit depuis la requête) ; toute donnée passe par l'API protégée. CSP : `script-src 'self'` + empreintes SHA-256 des scripts en ligne de Next (jamais `'unsafe-inline'` pour les scripts), `connect-src 'self'`, `frame-ancestors 'none'`. Interface non construite : `/admin` = 503. Test : `test/admin.e2e-spec.ts` (exige `npm run build:admin`, fait par la CI).
 - [proposé] Nature d'un plafond (nombre ou montant) : la réponse de `/accumulations/cumuls` ne la donne pas ; l'interface la déduit (maximum < 1 000 = nombre). Ajouter un champ `mesure` serait un changement de contrat (§12), non fait.
 - [proposé] Réinitialisation : compteurs **existants** des tranches en cours de la cible (une période ou les quatre, tous périmètres) ; la série et le délai, calculés depuis TRANSACTION, ne sont pas remis à zéro.
-- [proposé] Liste noire : `GET` filtré par `statut` / `typeCible` (200 lignes au plus) ; inscription manuelle d'une cible déjà inscrite (active ou levée demandée) sur une portée qui la couvre = 409 ; l'auteur d'une inscription manuelle est tracé dans `desc_LN` (pas de colonne d'auteur au MLD).
+- [proposé] Liste noire : `GET` filtré par `statut` / `typeCible` (200 lignes au plus) ; inscription manuelle d'une cible déjà inscrite (active ou levée demandée) = 409 ; **[validé — 04/12/2026]** liste noire globale : plus de `serviceCode` dans `POST /liste-noire` (ignoré s'il est envoyé, l'inscription vaut pour tous les services) ni de champ `service` dans la réponse ; l'auteur d'une inscription manuelle est tracé dans `desc_LN` (pas de colonne d'auteur au MLD).
 - [validé — revue du 30/11/2026] Pas de doublon en liste noire : toute inscription (manuelle, ou automatique par BANNIR) prend d'abord un verrou consultatif de transaction par cible (`pg_advisory_xact_lock`, clés triées ; identité = nom + prénom + date, et pièce), puis reprend l'inscription qui la couvre au lieu d'en créer une seconde (`src/liste-noire/inscriptions.ts`) : une inscription manuelle est refusée (409) si une inscription ACTIVE ou LEVEE_DEMANDEE la couvre ; un bannissement automatique ne reprend qu'une inscription ACTIVE (une levée déjà demandée ne doit pas effacer, une fois validée, un bannissement plus récent ; la partie a alors deux inscriptions en vigueur, donc deux alertes au contrôle des parties). Même critère de correspondance qu'au contrôle des parties. Pas d'index unique : une violation d'unicité serait lue comme un conflit d'idempotence. Ordre des verrous : une évaluation tient déjà les compteurs de ses cibles, puis prend en une fois, triées, les clés de toutes les cibles qu'elle bannit et de l'identité déclarée (les clés ne portent pas le pays : deux évaluations de pays différents peuvent viser les mêmes cibles) ; une inscription manuelle ne prend que les clés de sa cible. Tests : `test/integration/liste-noire.int-spec.ts`.
 - [validé — revue du 30/11/2026] Contraintes SQL : `liste_noire_cible_renseignee` (la colonne de la cible est renseignée selon `typeCib_LN`) et `transaction_montant_positif` ; index `numPiece_LN` et `dateH_Al` (migration `20261201010000_coherence_liste_noire`).
 - **[validé — 30/11/2026]** `valLev_LN` reste en **VARCHAR(50)** comme au MLD (migration `20261130050000_validation_levee_mld`, qui annule le passage à 103) : pour une levée, le nom du demandeur et celui du validateur font 23 caractères au plus (23 + « / » + 23 = 49), sinon 422 ; jamais de troncature (s10).
@@ -235,11 +246,11 @@ La recette remet les données transactionnelles à zéro avant de s'exécuter. L
 - Délai minimal : un écart **égal** au délai est autorisé ; violation seulement si écart < délai (10 s pile = autorisée).
 
 **[validé — arbitrages du 30/11/2026, choix encodés dans les tests]** (test entre parenthèses)
-1. Inscription automatique sans service : `code_Serv` NULL = tous services (RG 33) (s05).
-2. L'alerte de bannissement porte l'inscription de la cible qui a violé la règle (le numéro) ; l'inscription de l'identité n'a pas d'alerte propre (RG 23) (s05).
+1. Liste noire globale : toute inscription vaut pour tous les services (relation Service – Liste noire supprimée) (s05, intégration liste noire et pipeline).
+2. L'alerte de bannissement porte l'inscription de la cible qui a violé la règle (le numéro) ; l'inscription de l'identité n'a pas d'alerte propre (RG 9) (s05).
 3. Une alerte par règle violée et par cible : S5 = 2 alertes, R_INTERDICTION et R_CUMUL_JOUR_NUMERO sur le numéro (s05).
-4. L'alerte d'une partie listée porte l'inscription détectée (RG 23) (s05).
-5. Blocage liste noire : motif sur `R_LISTE_NOIRE_<pays>`, valeur, seuil et taux à null (RG 22) (s05, s10).
+4. L'alerte d'une partie listée porte l'inscription détectée (RG 9) (s05).
+5. Blocage liste noire : motif sur `R_LISTE_NOIRE_<pays>`, valeur, seuil et taux à null (écart assumé « alerte rattachée à une règle au niveau physique », §5) (s05, s10).
 6. `controles` ne contient que les règles appliquées : jamais de règle hors contexte (annexe A) (s01).
 7. Une réponse autorisée liste les 8 compteurs réservés par cible dans `cumuls` (s01).
 8. Délai avec transaction précédente : `valeurMesuree` = écart arrondi à la seconde inférieure (jamais négatif), `seuil` = délai (s09, intégration pipeline).
@@ -256,7 +267,7 @@ La recette remet les données transactionnelles à zéro avant de s'exécuter. L
 19. Liste noire : `POST` → 201 `{ numero, typeCible, telephone, origine, statut }`, téléphone en E.164 ; levée : 200 aux deux étapes, champ `validationLevee` (s10).
 20. Numéro de téléphone invalide = 422 (s11).
 21. Service inconnu = 422 ; pays inconnu = 422 (comme pays inactif) (s11).
-22. Partenaire déduit de l'agence d'origine, sinon de destination ; l'origine l'emporte si les deux diffèrent ; fourni, il doit être celui-là, sinon 422 (RG 3, RG 25) (s11).
+22. Partenaire déduit de l'agence d'origine, sinon de destination ; l'origine l'emporte si les deux diffèrent ; fourni, il doit être celui-là, sinon 422 (RG 2, RG 10) (s11).
 23. Réservation pile au TTL non expirée (expiration stricte) (intégration expiration).
 24. `expirer` → `{ liberees, references, echecs }` (intégration cumuls et concurrence).
 25. Confirmation `REUSSIE` après expiration : montant recompté une seule fois (intégration).

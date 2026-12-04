@@ -78,7 +78,7 @@ export function conformite(app: INestApplication, utilisateur: string) {
  */
 export async function remettreAZero(r: Recette): Promise<void> {
   await r.prisma.$executeRawUnsafe(
-    'TRUNCATE TABLE alerte, evaluer, alimenter, impliquer, comparer, accumulation, liste_noire, "transaction"',
+    'TRUNCATE TABLE alerte, evaluer, alimenter, impliquer, accumulation, liste_noire, "transaction"',
   );
   r.horloge.regler(DEBUT_RECETTE);
 }

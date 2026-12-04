@@ -45,7 +45,7 @@ Le p50, autour de 66 ms, est celui d'une évaluation complète avec environ quin
 - verrouillage de 8 à 24 compteurs ;
 - liste noire relue sous le verrou ;
 - série et délai ;
-- écritures de TRANSACTION, EVALUER, COMPARER, ALIMENTER et des alertes.
+- écritures de TRANSACTION, EVALUER, COMPARER, ALIMENTER et des alertes (COMPARER est retirée depuis le 04/12/2026 : ces mesures, antérieures, la comptent encore et n’ont pas été refaites).
 
 Les queues (p99, max) viennent surtout des moments où plusieurs requêtes arrivent ensemble sur la même agence. Elles attendent alors le verrou des compteurs, ce qui est voulu (voir ci-dessous). Le ramasse-miettes de Node joue aussi.
 

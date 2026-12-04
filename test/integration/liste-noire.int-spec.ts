@@ -41,16 +41,14 @@ describe('Liste noire : inscriptions, doublons et consultation', () => {
     await alice().post('/aml/v1/liste-noire', { typeCible: 'AGENCE', agenceCode: 'AG_TOTAL_01', cause: 'x' }).expect(409);
   });
 
-  it('portée par service (RG 33) : « tous services » couvre tout ; un service ne couvre que lui-même', async () => {
-    const telA = numeroCI().e164;
-    await alice().post('/aml/v1/liste-noire', { typeCible: 'TELEPHONE', telephone: telA, cause: 'x' }).expect(201);
-    await alice().post('/aml/v1/liste-noire', { typeCible: 'TELEPHONE', telephone: telA, cause: 'x', serviceCode: 'MTN_CASHOUT' }).expect(409);
-
-    const telB = numeroCI().e164;
-    await alice().post('/aml/v1/liste-noire', { typeCible: 'TELEPHONE', telephone: telB, cause: 'x', serviceCode: 'MTN_CASHOUT' }).expect(201);
-    await alice().post('/aml/v1/liste-noire', { typeCible: 'TELEPHONE', telephone: telB, cause: 'x', serviceCode: 'MTN_CASHOUT' }).expect(409);
-    await alice().post('/aml/v1/liste-noire', { typeCible: 'TELEPHONE', telephone: telB, cause: 'x', serviceCode: 'WAVE_PAIEMENT' }).expect(201);
-    await alice().post('/aml/v1/liste-noire', { typeCible: 'TELEPHONE', telephone: telB, cause: 'x' }).expect(201);
+  it('liste noire globale : une inscription vaut pour tous les services ; un serviceCode envoyé ne la restreint pas', async () => {
+    const tel = numeroCI().e164;
+    const ins = await alice().post('/aml/v1/liste-noire', { typeCible: 'TELEPHONE', telephone: tel, cause: 'x', serviceCode: 'MTN_CASHOUT' }).expect(201);
+    expect(ins.body).not.toHaveProperty('service');
+    // Une seconde inscription de la même cible, quel que soit le service indiqué, est un doublon.
+    await alice().post('/aml/v1/liste-noire', { typeCible: 'TELEPHONE', telephone: tel, cause: 'x', serviceCode: 'WAVE_PAIEMENT' }).expect(409);
+    await alice().post('/aml/v1/liste-noire', { typeCible: 'TELEPHONE', telephone: tel, cause: 'x' }).expect(409);
+    expect(await r.prisma.listeNoire.count({ where: { telephone: tel } })).toBe(1);
   });
 
   it('auteur de l’inscription manuelle tracé dans la description', async () => {
@@ -75,8 +73,8 @@ describe('Liste noire : inscriptions, doublons et consultation', () => {
     await alice().post('/aml/v1/liste-noire', { typeCible: 'TELEPHONE', telephone: tel, cause: 'x' }).expect(409);
     const cible = { typeCible: 'TELEPHONE' as const, telephone: tel };
     await r.prisma.enTransaction(async (tx) => {
-      expect((await inscriptionCouvrante(tx, cible, null))?.numero).toBe(ins.body.numero);
-      expect(await inscriptionCouvrante(tx, cible, null, ['ACTIVE'])).toBeNull();
+      expect((await inscriptionCouvrante(tx, cible))?.numero).toBe(ins.body.numero);
+      expect(await inscriptionCouvrante(tx, cible, ['ACTIVE'])).toBeNull();
     });
   });
 

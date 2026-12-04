@@ -13,7 +13,7 @@ export interface Decision {
 }
 
 /**
- * - BLOQUEE dès qu'une mesure est violée (RG 39) ou qu'une partie est en liste noire (niveau 2).
+ * - BLOQUEE dès qu'une mesure est violée (une seule suffit) ou qu'une partie est en liste noire (niveau 2).
  * - Score : autorisée = taux le plus élevé (0 sans mesure chiffrée) ; bloquée = max(taux le plus élevé, 100).
  * - niveau : DEPASSE ⇔ BLOQUEE ; sinon FAIBLE (< 50) ou ELEVE (50 à 100).
  * - signalée : autorisée et au moins une mesure chiffrée atteint le seuil de signalement de sa règle.

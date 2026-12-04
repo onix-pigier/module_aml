@@ -136,7 +136,7 @@ export default function Administration() {
             </div>
           </div>
           <div className="flex items-center gap-2 text-sm">
-            <span className="hidden rounded-full bg-marque-50 px-3 py-1 font-semibold text-marque-700 sm:inline">Service conformité</span>
+            <span className="hidden rounded-full bg-marque-50 px-3 py-1 font-semibold text-marque-700 sm:inline">Exploitation</span>
             {identifie && (
               <span className="flex items-center gap-2 rounded-full border border-marque-200 px-3 py-1">
                 <span className="size-2 rounded-full bg-succes" aria-hidden />

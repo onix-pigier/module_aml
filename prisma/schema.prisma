@@ -159,7 +159,6 @@ model Service {
 
   transactions Transaction[]
   concerner    Concerner[]
-  listeNoire   ListeNoire[]
 
   @@map("service")
 }
@@ -235,7 +234,7 @@ model Transaction {
   impliquer  Impliquer[]
   alimenter  Alimenter[]
   evaluer    Evaluer[]
-  alertes    Alerte[]
+  alertes    Alerte[] // écart assumé : alerte rattachée à sa transaction au niveau physique (AGENTS.md §5)
 
   @@index([numeroOrigine, dateEvaluation])
   @@index([numeroDestination, dateEvaluation])
@@ -271,9 +270,8 @@ model RegleAml {
   concerner Concerner[]
   encadrer  Encadrer[]
   viser     Viser[]
-  comparer  Comparer[]
   evaluer   Evaluer[]
-  alertes   Alerte[]
+  alertes   Alerte[] // écart assumé : alerte rattachée à une règle au niveau physique (AGENTS.md §5)
 
   @@index([paysCode, statut])
   @@map("regle_aml")
@@ -305,7 +303,6 @@ model Accumulation {
 
   pays      Pays        @relation(fields: [paysCode], references: [code])
   alimenter Alimenter[]
-  comparer  Comparer[]
 
   // Invariant (migration compteurs_invariants) : CHECK nbTrans_Acc >= 0 AND cumul_Acc >= 0.
   // Clé naturelle : cible de INSERT … ON CONFLICT et ordre de verrouillage (AGENTS.md §8, §12)
@@ -314,8 +311,10 @@ model Accumulation {
 }
 
 // -----------------------------------------------------------------------------
-// ALERTE (num_Al, dateH_Al, conseq_Al, motif_Al, statTrait_Al, #ref_Trans,
-//   #code_Reg, #num_LN)
+// ALERTE (num_Al, dateH_Al, conseq_Al, motif_Al, statTrait_Al, #num_LN)
+// Écart assumé entre conception et implémentation (AGENTS.md §5) : le MCD ne relie l'alerte
+// qu'à la liste noire (RAPPORTER) ; ref_Trans et code_Reg sont gardés au niveau physique pour
+// la traçabilité d'une alerte (transaction qui l'a produite, règle violée).
 // -----------------------------------------------------------------------------
 
 model Alerte {
@@ -324,8 +323,8 @@ model Alerte {
   consequence      ConsequenceAlerte @map("conseq_Al")
   motif            String            @map("motif_Al") @db.VarChar(255)
   statutTraitement StatutTraitement  @default(NOUVELLE) @map("statTrait_Al")
-  transactionRef   String            @map("ref_Trans") @db.VarChar(30)
-  regleCode        String            @map("code_Reg") @db.VarChar(30)
+  transactionRef   String            @map("ref_Trans") @db.VarChar(30) // écart assumé (traçabilité)
+  regleCode        String            @map("code_Reg") @db.VarChar(30) // écart assumé (traçabilité)
   listeNoireNumero String?           @map("num_LN") @db.VarChar(30)
 
   transaction Transaction @relation(fields: [transactionRef], references: [reference])
@@ -341,7 +340,8 @@ model Alerte {
 // -----------------------------------------------------------------------------
 // LISTE_NOIRE (num_LN, typeCib_LN, tel_LN, nom_LN, pren_LN, dateLieuN_LN,
 //   numPiece_LN, cause_LN, desc_LN, orig_LN, dateIns_LN, stat_LN, valLev_LN,
-//   #code_Serv, #code_Ag)
+//   #code_Ag)
+// Liste noire globale : aucune relation avec SERVICE (une inscription vaut pour tous les services).
 // -----------------------------------------------------------------------------
 
 model ListeNoire {
@@ -359,10 +359,8 @@ model ListeNoire {
   statut            StatutListeNoire    @default(ACTIVE) @map("stat_LN")
   validationLevee   String?             @map("valLev_LN") @db.VarChar(50) // « demandeur / validateur » : noms de 23 caractères au plus
   dateLevee         DateTime?           @map("dateLev_LN") @db.Timestamptz(3) // AJOUT : date de la levée effective (tableau 4)
-  serviceCode       String?             @map("code_Serv") @db.VarChar(15) // null : tous services (RG 33)
   agenceCode        String?             @map("code_Ag") @db.VarChar(15)
 
-  service Service? @relation(fields: [serviceCode], references: [code])
   agence  Agence?  @relation(fields: [agenceCode], references: [code])
   alertes Alerte[]
 
@@ -377,7 +375,7 @@ model ListeNoire {
 // Associations
 // -----------------------------------------------------------------------------
 
-/// IMPLIQUER (#ref_Trans, #code_Ag, role_Imp) — RG 5 : au plus une agence par rôle
+/// IMPLIQUER (#ref_Trans, #code_Ag, role_Imp) — au plus une agence d'origine et une de destination
 model Impliquer {
   transactionRef String     @map("ref_Trans") @db.VarChar(30)
   agenceCode     String     @map("code_Ag") @db.VarChar(15)
@@ -459,16 +457,4 @@ model Viser {
 
   @@id([regleCode, agenceCode])
   @@map("viser")
-}
-
-/// COMPARER (#code_Reg, #num_Acc)
-model Comparer {
-  regleCode          String @map("code_Reg") @db.VarChar(30)
-  accumulationNumero String @map("num_Acc") @db.VarChar(30)
-
-  regle        RegleAml     @relation(fields: [regleCode], references: [code], onDelete: Cascade)
-  accumulation Accumulation @relation(fields: [accumulationNumero], references: [numero], onDelete: Cascade)
-
-  @@id([regleCode, accumulationNumero])
-  @@map("comparer")
 }

@@ -81,7 +81,7 @@ class AnnulationSimulation extends Error {
  *  2. contrôle des parties en liste noire (lu hors verrou) ;
  *  3. application des règles : compteurs verrouillés, mesures sous le verrou ;
  *  4. décision ;
- *  5. alertes, inscription automatique (BANNIR), journal (TRANSACTION, EVALUER, COMPARER), réservation.
+ *  5. alertes, inscription automatique (BANNIR), journal (TRANSACTION, EVALUER), réservation.
  * Une erreur technique remonte (500 / 503) : jamais d'autorisation implicite.
  */
 @Injectable()
@@ -95,7 +95,8 @@ export class EvaluationsService implements OnApplicationBootstrap {
   ) {}
 
   /**
-   * Configuration (RG 22) : tout pays actif doit avoir sa règle technique de liste noire, sinon une
+   * Configuration (écart assumé : alerte rattachée à une règle au niveau physique, AGENTS.md §5) : toute alerte porte
+   * une règle, donc tout pays actif doit avoir sa règle technique de liste noire, sinon une
    * partie listée de ce pays produit une erreur 500 au lieu d'un verdict (`bloquerPartiesListees`,
    * jamais d'autorisation). Signalé au démarrage en erreur, pays par pays, sans empêcher le
    * démarrage : un pays mal configuré ne doit pas rendre les autres pays indisponibles.
@@ -109,7 +110,7 @@ export class EvaluationsService implements OnApplicationBootstrap {
     if (incomplets.length > 0) {
       const codes = incomplets.map((p) => p.code);
       this.logger.error(
-        `Pays actifs sans règle technique de liste noire (RG 22) : ${codes.join(', ')}. Une partie listée de ces pays produira ` +
+        `Pays actifs sans règle technique de liste noire (alerte rattachée à une règle au niveau physique) : ${codes.join(', ')}. Une partie listée de ces pays produira ` +
           `une erreur 500 sans verdict. Créer une règle active sans cible dont le code commence par R_LISTE_NOIRE ` +
           `(ex. R_LISTE_NOIRE_${codes[0]}) : voir docs/ajouter-un-pays.md`,
       );
@@ -210,7 +211,7 @@ export class EvaluationsService implements OnApplicationBootstrap {
     ]);
     if (!pays || pays.statut !== 'ACTIF') throw invalide('Pays inconnu ou inactif');
     if (demande.devise !== undefined && demande.devise !== pays.devise) {
-      throw invalide(`Devise incohérente : les transactions de ce pays sont déclarées en ${pays.devise} (RG 37)`);
+      throw invalide(`Devise incohérente : les transactions de ce pays sont déclarées en ${pays.devise}`);
     }
 
     if (!service || service.statut !== 'ACTIF') throw invalide('Service inconnu ou inactif');
@@ -239,11 +240,11 @@ export class EvaluationsService implements OnApplicationBootstrap {
       throw invalide('Au moins un numéro ou une agence est requis');
     }
 
-    // Partenaire (RG 3, RG 25, AGENTS.md §12 choix 22) : celui de l'agence d'origine, sinon de
+    // Partenaire (BENEFICIER, APPARTENIR ; AGENTS.md §12 choix 22) : celui de l'agence d'origine, sinon de
     // destination ; l'origine l'emporte si les deux diffèrent. Fourni, il doit être celui-là.
     const partenaireDeduit = agences.origine?.partenaireCode ?? agences.destination?.partenaireCode ?? null;
     if (demande.partenaireCode !== undefined && partenaireDeduit !== null && demande.partenaireCode !== partenaireDeduit) {
-      throw invalide("Le partenaire ne correspond pas à l'agence (RG 25)");
+      throw invalide("Le partenaire ne correspond pas à l'agence");
     }
     const partenaireCode = partenaireDeduit ?? demande.partenaireCode ?? null;
     // Le partenaire retenu et celui de chaque agence présente doivent exister et être actifs.
@@ -290,7 +291,7 @@ export class EvaluationsService implements OnApplicationBootstrap {
   /**
    * Parties inscrites en liste noire, des deux côtés (BF3) : téléphones, agences, identité
    * (nom + prénom + date de naissance normalisés, ou numéro de pièce). Une inscription dont la
-   * levée est seulement demandée reste active. Portée : tous services ou le service de la transaction.
+   * levée est seulement demandée reste active. La liste noire est globale : tous les services.
    */
   private async partiesListees(client: Tx | PrismaService, ctx: ContexteEvaluation): Promise<PartieListee[]> {
     const telephones = uniques([ctx.numeroOrigine, ctx.numeroDestination]);
@@ -311,7 +312,6 @@ export class EvaluationsService implements OnApplicationBootstrap {
       where: {
         statut: { in: ['ACTIVE', 'LEVEE_DEMANDEE'] },
         OR: criteres,
-        AND: [{ OR: [{ serviceCode: null }, { serviceCode: ctx.serviceCode }] }],
       },
       orderBy: { numero: 'asc' },
     });
@@ -336,7 +336,7 @@ export class EvaluationsService implements OnApplicationBootstrap {
     regle: RegleListeNoire | null,
   ): Promise<ReponseEvaluation> {
     // Configuration incomplète : erreur (500), jamais d'autorisation.
-    if (!regle) throw new Error(`règle technique de liste noire absente pour ${ctx.paysCode} (RG 22)`);
+    if (!regle) throw new Error(`règle technique de liste noire absente pour ${ctx.paysCode} (alerte rattachée à une règle au niveau physique)`);
 
     const decision = decider([], true);
     await this.creerTransaction(tx, ctx, refs, instant, decision);
@@ -403,7 +403,6 @@ export class EvaluationsService implements OnApplicationBootstrap {
 
     const parCle = new Map(compteurs.map((c) => [cleTexte(c.typeCible, c.valeurCible, c.perimetre, c.periode, c.tranche), c]));
     const mesures: Mesure[] = [];
-    const comparer = new Map<string, { regleCode: string; accumulationNumero: string }>();
     for (const regle of regles) {
       for (const cible of this.ciblesDe(regle, ctx)) {
         let compteur: Compteur | null = null;
@@ -414,7 +413,6 @@ export class EvaluationsService implements OnApplicationBootstrap {
           compteur = parCle.get(cleTexte(cible.typeCible, cible.valeur, regle.perimetre, regle.periode, cleTranche(regle.periode, instant))) ?? null;
           // Message sans la valeur de la cible : il finit dans le journal (pas de numéro de téléphone).
           if (!compteur) throw new Error(`${regle.code} : compteur non verrouillé pour une cible ${cible.typeCible}`);
-          comparer.set(`${regle.code}|${compteur.numero}`, { regleCode: regle.code, accumulationNumero: compteur.numero });
           if (regle.serieMax !== null) serie = await this.accumulations.serie(tx, compteur.numero, ctx.montant);
         }
         if (regle.delaiSecondes !== null) {
@@ -428,7 +426,7 @@ export class EvaluationsService implements OnApplicationBootstrap {
     const decision = decider(mesures, false);
     await this.creerTransaction(tx, ctx, refs, instant, decision);
 
-    // Journal : une ligne EVALUER par règle (mesure la plus consommée), COMPARER règle ↔ compteur.
+    // Journal : une ligne EVALUER par règle (mesure la plus consommée).
     const evaluer = [...grouper(mesures, (m) => m.regle.code)].map(([regleCode, ms]) => {
       const m = laPlusConsommee(ms);
       return {
@@ -441,7 +439,6 @@ export class EvaluationsService implements OnApplicationBootstrap {
       };
     });
     if (evaluer.length > 0) await tx.evaluer.createMany({ data: evaluer });
-    if (comparer.size > 0) await tx.comparer.createMany({ data: [...comparer.values()], skipDuplicates: true });
 
     const alertes = await this.alerter(tx, ctx, refs.reference, instant, mesures);
 
@@ -512,13 +509,13 @@ export class EvaluationsService implements OnApplicationBootstrap {
   }
 
   /**
-   * Inscription automatique « tous services » (RG 33) de la cible qui a violé une règle BANNIR, sous
+   * Inscription automatique (liste noire globale) de la cible qui a violé une règle BANNIR, sous
    * verrou de la cible (pris par `alerter`) : si une inscription en vigueur la couvre déjà (autre règle BANNIR de la même
    * évaluation, inscription manuelle simultanée), elle est reprise au lieu d'être doublée.
    */
   private async inscrire(tx: Tx, ctx: ContexteEvaluation, m: Mesure, motif: string, instant: Date): Promise<string> {
     // Verrou de la cible déjà pris par `alerter`.
-    const existante = await inscriptionCouvrante(tx, cibleDeMesure(m), null, ['ACTIVE']);
+    const existante = await inscriptionCouvrante(tx, cibleDeMesure(m), ['ACTIVE']);
     if (existante) return existante.numero;
     const inscription = await tx.listeNoire.create({
       data: {
@@ -538,7 +535,7 @@ export class EvaluationsService implements OnApplicationBootstrap {
   private async inscrireIdentite(tx: Tx, identite: IdentiteNormalisee, m: Mesure, motif: string, instant: Date): Promise<void> {
     const date = dateFrancaise(identite.dateNaissance);
     // Verrou de l'identité déjà pris par `alerter`.
-    if (await inscriptionCouvrante(tx, cibleIdentite(identite), null, ['ACTIVE'])) return;
+    if (await inscriptionCouvrante(tx, cibleIdentite(identite), ['ACTIVE'])) return;
     await tx.listeNoire.create({
       data: {
         typeCible: 'IDENTITE',
@@ -564,7 +561,7 @@ export class EvaluationsService implements OnApplicationBootstrap {
     });
   }
 
-  /** Règle technique d'alerte sur partie listée (RG 22) : règle active du pays, sans cible, code préfixé. */
+  /** Règle technique d'alerte sur partie listée (alerte rattachée à une règle au niveau physique) : règle active du pays, sans cible, code préfixé. */
   private regleListeNoire(paysCode: string) {
     return this.prisma.regleAml.findFirst({
       where: { paysCode, ...CRITERE_REGLE_LISTE_NOIRE },
@@ -638,7 +635,7 @@ export class EvaluationsService implements OnApplicationBootstrap {
         reponse: {},
       },
     });
-    // IMPLIQUER (RG 5) : au plus une agence d'origine et une de destination ; clé (transaction, agence).
+    // IMPLIQUER : au plus une agence d'origine et une de destination ; clé (transaction, agence).
     const impliquer: { transactionRef: string; agenceCode: string; role: 'ORIGINE' | 'DESTINATION' }[] = [];
     if (ctx.agences.origine) impliquer.push({ transactionRef: refs.reference, agenceCode: ctx.agences.origine.code, role: 'ORIGINE' });
     if (ctx.agences.destination && ctx.agences.destination.code !== ctx.agences.origine?.code) {
@@ -729,5 +726,5 @@ function cibleIdentite(identite: IdentiteNormalisee): CibleInscription {
   };
 }
 
-/** Règle technique de liste noire d'un pays (RG 22) : active, sans cible, code préfixé R_LISTE_NOIRE. */
+/** Règle technique de liste noire d'un pays (alerte rattachée à une règle au niveau physique) : active, sans cible, code préfixé R_LISTE_NOIRE. */
 const CRITERE_REGLE_LISTE_NOIRE = { statut: 'ACTIF', cible: null, code: { startsWith: 'R_LISTE_NOIRE' } } as const;

@@ -25,7 +25,7 @@ DATABASE_URL="$URL_DB" npx prisma migrate deploy >/dev/null 2>&1
 DATABASE_URL="$URL_DB" node prisma/seed.ts >/dev/null
 vider() {
   docker exec "$PG" psql -U aml -d "$BASE" -qc \
-    'TRUNCATE TABLE alerte, evaluer, alimenter, impliquer, comparer, accumulation, liste_noire, "transaction"'
+    'TRUNCATE TABLE alerte, evaluer, alimenter, impliquer, accumulation, liste_noire, "transaction"'
 }
 
 echo "• Image et conteneur de l'application"

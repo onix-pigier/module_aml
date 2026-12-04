@@ -67,7 +67,7 @@ const ORDRE_VERROUILLAGE = Prisma.raw(`
  * compteur verrouillé auparavant, et une seule référence par transaction. Dans `enTransaction`,
  * n'utiliser que `tx`, jamais `this.prisma` (sinon on attend sa propre transaction).
  * Verrous `FOR NO KEY UPDATE` : ils sérialisent les écrivains de compteurs sans bloquer les
- * `FOR KEY SHARE` posés par les clés étrangères (ALIMENTER, COMPARER).
+ * `FOR KEY SHARE` posés par la clé étrangère d'ALIMENTER.
  */
 @Injectable()
 export class AccumulationsService {

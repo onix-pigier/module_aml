@@ -28,7 +28,7 @@ npm run dev
 |---|---|
 | `http://localhost:3000/aml/v1/…` | API (en-tête `x-api-key`) |
 | `http://localhost:3000/docs` | Documentation OpenAPI (Swagger) |
-| `http://localhost:3000/admin` | Interface du service conformité (Next.js, export statique) |
+| `http://localhost:3000/admin` | Interface d'exploitation (Next.js, export statique) |
 
 Pour travailler sur l'interface avec rechargement à chaud : `npm --prefix interface-admin run dev` (port 3001, appels relayés vers l'API du port 3000), puis `http://localhost:3001/admin`.
 

@@ -18,7 +18,7 @@ describe('Scénario 13 — Pays et devise (GNF / XOF)', () => {
     ]);
   });
 
-  it('transaction GN déclarée en XOF : 422, rien n’est enregistré (RG 37)', async () => {
+  it('transaction GN déclarée en XOF : 422, rien n’est enregistré (devise du pays)', async () => {
     const d = demande(
       { serviceCode: 'MTN_CASHOUT', paysCode: 'GN', devise: 'XOF', montant: 100_000, numeroOrigine: numeroGN().national },
       r.horloge.maintenant(),
@@ -39,7 +39,7 @@ describe('Scénario 13 — Pays et devise (GNF / XOF)', () => {
     expect(controle(res.body, 'R_CUMUL_JOUR_NUMERO')).toBeUndefined();
     expect(controle(res.body, 'R_INTERDICTION')).toBeUndefined();
     expect(res.body.cumuls).toContainEqual(expect.objectContaining({ cible: `TELEPHONE ${num.e164}`, montantCumule: 4_000_000 }));
-    // Compteurs rattachés au pays de la transaction (RG 31) : les cumuls ne mélangent jamais deux devises.
+    // Compteurs rattachés au pays de la transaction (RATTACHER) : les cumuls ne mélangent jamais deux devises.
     expect(await r.prisma.accumulation.count({ where: { valeurCible: num.e164, paysCode: 'GN' } })).toBe(8);
     expect(await r.prisma.accumulation.count({ where: { valeurCible: num.e164, paysCode: 'CI' } })).toBe(0);
   });

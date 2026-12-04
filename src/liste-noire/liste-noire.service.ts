@@ -21,7 +21,6 @@ export interface InscriptionReponse {
   prenoms: string | null;
   dateLieuNaissance: string | null;
   numeroPiece: string | null;
-  service: string | null;
   cause: string;
   description: string | null;
   origine: ListeNoire['origine'];
@@ -53,17 +52,13 @@ export class ListeNoireService {
   }
 
   async inscrire(auteur: string, demande: Inscription): Promise<InscriptionReponse> {
-    if (demande.serviceCode !== undefined) {
-      const service = await this.prisma.service.findUnique({ where: { code: demande.serviceCode } });
-      if (!service) throw new UnprocessableEntityException('Service inconnu');
-    }
     const { cible, donnees } = await this.cible(demande);
 
     // Sous verrou de la cible : deux inscriptions simultanées (manuelles ou automatiques) ne créent
-    // jamais deux lignes. Une cible déjà inscrite sur une portée qui couvre celle-ci : 409.
+    // jamais deux lignes. Une cible déjà inscrite (active ou levée demandée) : 409.
     const inscription = await this.prisma.enTransaction(async (tx) => {
       await verrouillerCibles(tx, [cible]);
-      const existante = await inscriptionCouvrante(tx, cible, demande.serviceCode ?? null);
+      const existante = await inscriptionCouvrante(tx, cible);
       if (existante) throw new ConflictException(`Cible déjà inscrite (inscription ${existante.numero})`);
       return tx.listeNoire.create({
         data: {
@@ -74,7 +69,6 @@ export class ListeNoireService {
           description: tronquer(`Inscription manuelle par ${auteur}${demande.description ? ` — ${demande.description}` : ''}`, 255),
           origine: 'MANUELLE',
           statut: 'ACTIVE',
-          serviceCode: demande.serviceCode ?? null,
           dateInscription: this.horloge.maintenant(),
         },
       });
@@ -165,7 +159,6 @@ function versReponse(ln: ListeNoire): InscriptionReponse {
     prenoms: ln.prenoms,
     dateLieuNaissance: ln.dateLieuNaissance,
     numeroPiece: ln.numeroPiece,
-    service: ln.serviceCode,
     cause: ln.cause,
     description: ln.description,
     origine: ln.origine,

@@ -24,7 +24,7 @@ La documentation est générée automatiquement à partir du code et publiée à
 | GET / POST  | /aml/v1/liste-noire                           | Lister ou inscrire manuellement une cible                                          |
 | POST        | /aml/v1/liste-noire/{numero}/levee/demande    | Levée, étape 1 (demandeur)                                                         |
 | POST        | /aml/v1/liste-noire/{numero}/levee/validation | Levée, étape 2 (validateur distinct du demandeur)                                  |
-| GET         | /aml/v1/alertes                               | Alertes destinées au service conformité                                            |
+| GET         | /aml/v1/alertes                               | Alertes (filtres statut et agence)                                                 |
 | GET         | /aml/v1/accumulations/cumuls                  | Cumuls d’une cible par heure, jour, semaine et mois, et reste avant chaque plafond |
 | POST        | /aml/v1/accumulations/reinitialisation        | Réinitialiser des accumulateurs (motif obligatoire, auteur tracé)                  |
 | GET         | /aml/v1/pays                                  | Pays actifs et leur devise                                                         |
@@ -44,7 +44,7 @@ Un retrait de 120 000 F est conforme à toutes les règles. Le score de risque v
 
 #### 2- Transaction bloquée
 
-Un dépôt (CASHIN) de 450 000 F dépasse le maximum de 300 000 F fixé pour un PAYOUT. Le module répond BLOQUÉE avec le motif (règle, valeur mesurée, seuil, taux de 150 %) et génère une alerte de blocage pour le service conformité.
+Un dépôt (CASHIN) de 450 000 F dépasse le maximum de 300 000 F fixé pour un PAYOUT. Le module répond BLOQUÉE avec le motif (règle, valeur mesurée, seuil, taux de 150 %) et génère une alerte de blocage.
 
 ***Figure 14** : Réponse du module pour une transaction bloquée*
 
@@ -56,7 +56,7 @@ La route POST /aml/v1/evaluations/simulation applique exactement le même contr�
 
 ### V. Interface d’administration des accumulateurs
 
-L’interface, accessible à l’adresse /admin, s’adresse au service conformité. Elle s’appuie sur les mêmes API que les plateformes et exige la clé d’API et le nom de l’utilisateur, qui est enregistré comme auteur des réinitialisations.
+L’interface, accessible à l’adresse /admin, est un outil d’exploitation : elle n’ajoute pas d’acteur au module, dont le seul acteur est la plateforme de paiement. Elle s’appuie sur les mêmes API que les plateformes et exige la clé d’API et le nom de l’utilisateur, qui est enregistré comme auteur des réinitialisations.
 
 #### 1- Consultation des cumuls par période
 

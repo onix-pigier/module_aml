@@ -6,7 +6,7 @@ Prérequis : l'API tourne (voir le [README](../README.md)) sur une base où le s
 
 1. Importer le document OpenAPI depuis l'URL `http://localhost:3000/docs-json` (Postman : *Import → Link* ; Insomnia : *Import → URL*). Les routes arrivent groupées par domaine, avec un exemple de corps pour chaque requête.
 2. Définir l'authentification de la collection : *API Key*, en-tête `x-api-key`, valeur = une des clés de `API_KEYS` du fichier `.env`.
-3. Pour les routes du service conformité (cumuls, réinitialisation, liste noire, alertes, transactions signalées), ajouter l'en-tête `x-utilisateur` (votre nom, enregistré comme auteur).
+3. Pour les routes d'exploitation (cumuls, réinitialisation, liste noire, alertes, transactions signalées), ajouter l'en-tête `x-utilisateur` (votre nom, enregistré comme auteur).
 
 La page `http://localhost:3000/docs` permet aussi d'essayer chaque route depuis le navigateur (bouton *Authorize*).
 
@@ -76,7 +76,7 @@ Même corps que l'évaluation, sur `/evaluations/simulation` : verdict rendu (ic
 curl -s -X POST "$BASE/evaluations/simulation" -H "x-api-key: $CLE" -H 'content-type: application/json' -d '{"reference":"SIMU-1","cleIdempotence":"SIMU-1","serviceCode":"WAVE_PAIEMENT","paysCode":"CI","natureOperation":"PAIEMENT_MARCHAND","montant":15000,"dateHeure":"2026-11-30T10:17:00Z","numeroOrigine":"0505998866"}'
 ```
 
-### Service conformité
+### Routes d'exploitation
 
 ```bash
 U='x-utilisateur: agent.alice'
@@ -134,7 +134,7 @@ curl -s -X POST "$BASE/reservations/expirer" -H "x-api-key: $CLE"
 |---|---|
 | Sans en-tête `x-api-key` | 401 |
 | Corps vide ou montant non entier | 400 |
-| Route du service conformité sans `x-utilisateur` | 400 |
+| Route d'exploitation sans `x-utilisateur` | 400 |
 | `"devise":"XOF"` avec `"paysCode":"GN"`, ou `CASHIN` avec `MTN_CASHOUT` | 422 |
 | Même clé d'idempotence, contenu différent | 409 |
 | Référence inconnue | 404 |

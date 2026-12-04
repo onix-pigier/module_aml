@@ -22,7 +22,7 @@ Décisions du 30/11/2026, après revue par les agents du projet (architect, code
 
 ### 3. Pays de destination
 
-- **Besoin** : évaluer le risque d'un transfert vers un pays à risque. En V1, une transaction se déroule dans un seul pays (RG 27).
+- **Besoin** : évaluer le risque d'un transfert vers un pays à risque. En V1, une transaction se déroule dans un seul pays (RG 11).
 - **Proposition** : champ facultatif `paysDestination` (requête et `TRANSACTION`), règles ciblant un pays de destination, liste de pays à risque tenue par la conformité (sans présumer d'une liste réglementaire).
 - **Impact** : annexe 1, colonne `TRANSACTION`, attribut de règle.
 
@@ -42,4 +42,4 @@ Décisions du 30/11/2026, après revue par les agents du projet (architect, code
 - **Réinitialisation à cheval sur un changement de tranche** : la confirmation recalcule les tranches en cours. Un aperçu à 10:59:58 et une confirmation à 11:00:02 ne visent pas la même heure. Le résultat avant / après montre les tranches réellement remises à zéro, et la trace (`dateReinit_Acc`, auteur, motif) reste exacte. L'interface `/admin` signale le décalage.
 - **Délai minimal** : deux évaluations d'un même numéro de part et d'autre d'un lundi 1er à 00:00 UTC ne partagent aucun compteur.
 - **Double validation des levées** : le nom de l'utilisateur (`x-utilisateur`) est déclaratif ; la séparation des personnes repose sur la gestion des clés d'API et des comptes côté InTouch.
-- **Partie inscrite deux fois** : une inscription en levée demandée et un bannissement automatique plus récent donnent deux inscriptions en vigueur, donc deux alertes au contrôle des parties (une par inscription, RG 23). C'est voulu : la levée en cours n'efface pas le bannissement récent.
+- **Partie inscrite deux fois** : une inscription en levée demandée et un bannissement automatique plus récent donnent deux inscriptions en vigueur, donc deux alertes au contrôle des parties (une par inscription, RG 9). C'est voulu : la levée en cours n'efface pas le bannissement récent.

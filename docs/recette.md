@@ -49,7 +49,7 @@ Ces captures donnent un aperçu du module et de ses fonctionnalités, réalisée
 
 ### Règles (moment = AVANT, statut ACTIVE)
 
-Convention : aucune ligne `VISER` / `ENCADRER` pour une règle = elle vaut pour toutes les agences / tous les partenaires. `CONCERNER` liste toujours les services (RG 13).
+Convention : aucune ligne `VISER` / `ENCADRER` pour une règle = elle vaut pour toutes les agences / tous les partenaires. `CONCERNER` liste toujours les services (RG 6).
 
 | Code | Pays | Famille | Mesure | Période | Cible | Services | Conséq. | seuilSig |
 |---|---|---|---|---|---|---|---|---|
@@ -61,7 +61,7 @@ Convention : aucune ligne `VISER` / `ENCADRER` pour une règle = elle vaut pour 
 | R_SERIE_AGENCE | CI | INTERNE | serie 5 montants identiques, perim PAYIN | HEURE | AGENCE | MTN_CASHOUT, ORANGE_CASHOUT | BLOQUER | — |
 | R_NB_AGENCE_HEURE | CI | INTERNE | nbMax 5, perim PAYIN, VISER = AG_TOTAL_03 seule | HEURE | AGENCE | MTN_CASHOUT, ORANGE_CASHOUT | BLOQUER | — |
 | R_CUMUL_JOUR_NUMERO_GN | GN | RÉGLEMENTAIRE | cumMax 5 000 000 GNF, perim TOUS | JOUR | TÉLÉPHONE | tous | BLOQUER | 80 |
-| R_LISTE_NOIRE_CI / _GN | CI / GN | INTERNE | règle technique (RG 22), aucune mesure | — | — | tous | BLOQUER | — |
+| R_LISTE_NOIRE_CI / _GN | CI / GN | INTERNE | règle technique (écart assumé « alerte rattachée à une règle au niveau physique »), aucune mesure | — | — | tous | BLOQUER | — |
 
 seuilSig « — » = pas de signalement (`seuilSig_Reg` NULL) ; cible « — » = `cible_Reg` NULL.
 

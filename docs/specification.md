@@ -21,12 +21,12 @@ La spécification décrit ce que le module doit faire (besoins fonctionnels), le
 | **BF3**  | **Contrôler les parties**                           | Rechercher en liste noire les numéros, agences et identités (nom, prénom et date de naissance) des deux côtés de la transaction, sur des données normalisées.                                       |
 | **BF4**  | **Appliquer les règles AML du pays**                | Mesurer, pour chaque règle active, le montant unitaire, le nombre et le cumul de transactions par période, la répétition d’un même montant et le délai minimal.                                     |
 | **BF5**  | **Calculer le score et signaler**                   | Retenir comme score le taux de consommation le plus élevé ; signaler une transaction autorisée qui atteint le seuil de signalement d’une règle.                                                     |
-| **BF6**  | **Générer les alertes**                             | Créer une alerte par règle violée et par cible ; inscrire automatiquement en liste noire la cible d’une règle d’interdiction.                                                                       |
+| **BF6**  | **Générer les alertes**                             | Créer une alerte par règle violée et par cible ; inscrire automatiquement en liste noire la cible d’une règle d’interdiction (conséquence technique `BANNIR`).                                                                       |
 | **BF7**  | **Gérer les accumulations**                         | Réserver provisoirement les cumuls, les confirmer ou les libérer selon la réponse de la plateforme, et libérer les réservations expirées.                                                           |
 | **BF8**  | **Simuler une transaction**                         | Appliquer le même contrôle sans rien enregistrer (POST /aml/v1/evaluations/simulation).                                                                                                             |
 | **BF9**  | **Administrer les accumulateurs**                   | Consulter les cumuls d’une cible par heure, jour, semaine et mois ; réinitialiser des compteurs avec un motif obligatoire, en traçant l’auteur et la date.                                          |
 | **BF10** | **Gérer la liste noire**                            | Inscrire une cible manuellement ; lever une inscription en deux étapes, par deux personnes distinctes.                                                                                              |
-| **BF11** | **Consulter les alertes et transactions signalées** | Mettre à la disposition du service conformité les alertes (filtrables par statut et agence) et les transactions proches des plafonds.                                                               |
+| **BF11** | **Consulter les alertes et transactions signalées** | Mettre à disposition, par les routes de consultation et l’outil d’exploitation /admin, les alertes (filtrables par statut et agence) et les transactions proches des plafonds.                     |
 
 ##### b- Besoins non fonctionnels
 
@@ -58,20 +58,27 @@ Une transaction traverse les niveaux dans l’ordre ; dès qu’un niveau conclu
 | 4        | **Décision**                  | Verdict (une seule mesure violée suffit à bloquer), score et signalement.                                                 | AUTORISÉE ou BLOQUÉE, score                    |
 | 5        | **Alertes et journalisation** | Alertes de blocage ou de bannissement, inscription automatique en liste noire, journal de l’évaluation.                   | Alertes, évaluation tracée                     |
 | 6        | **Après l’exécution**         | Confirmation (REUSSIE) ou libération (ECHOUEE, ANNULEE) des cumuls réservés ; expiration des réservations non confirmées. | Cumuls à jour                                  |
-| 7        | **Administration**            | Consultation des cumuls, réinitialisation tracée, gestion de la liste noire, suivi des alertes.                           | Actions du service conformité                  |
+| 7        | **Administration**            | Consultation des cumuls, réinitialisation tracée, gestion de la liste noire, suivi des alertes.                           | Actions d’exploitation tracées (auteur nommé)  |
 
 ##### d- Les parcours
 
-***Tableau 6** : Parcours des acteurs du module*
+Le module est appelé de machine à machine (M2M) : le seul acteur de la conception est la **plateforme de paiement**. Le service conformité n’est pas un acteur du module ; l’interface /admin et les routes de consultation sont des outils d’exploitation.
 
-| **Parcours**                                | **Acteur(s)**                              | **Déroulement**                                                                                                                                             | **Résultat**                          |
-|---------------------------------------------|--------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------|
-| **P1 — Transaction conforme**               | Plateforme de paiement                     | Envoi de la demande → contrôles des niveaux 1 à 4 → réponse AUTORISÉE avec score → exécution par la plateforme → confirmation REUSSIE.                      | Cumuls confirmés                      |
-| **P2 — Transaction bloquée**                | Plateforme de paiement, service conformité | Envoi de la demande → partie listée ou règle violée → réponse BLOQUÉE avec motifs → alerte au service conformité ; la plateforme n’exécute pas l’opération. | Aucun cumul, alerte ouverte           |
-| **P3 — Demande invalide**                   | Plateforme de paiement                     | Envoi d’une demande incomplète ou incohérente (devise, nature, agence inconnue) → rejet avec code d’erreur, sans verdict.                                   | Rien n’est enregistré                 |
-| **P4 — Exécution échouée ou annulée**       | Plateforme de paiement                     | Transaction autorisée → échec chez l’opérateur → confirmation ECHOUEE ou ANNULEE.                                                                           | Réservation libérée                   |
-| **P5 — Réinitialisation des accumulateurs** | Service conformité                         | Connexion à /admin → consultation des cumuls → choix de la portée et du motif → aperçu → confirmation.                                                      | Compteurs remis à zéro, action tracée |
-| **P6 — Levée d’une inscription**            | Service conformité (deux personnes)        | Demande de levée par un premier agent → validation par un second agent distinct.                                                                            | Inscription levée ou refus            |
+***Tableau 6** : Parcours de l’acteur du module*
+
+| **Parcours**                          | **Acteur**             | **Déroulement**                                                                                                                        | **Résultat**                |
+|---------------------------------------|------------------------|----------------------------------------------------------------------------------------------------------------------------------------|-----------------------------|
+| **P1 — Transaction conforme**         | Plateforme de paiement | Envoi de la demande → contrôles des niveaux 1 à 4 → réponse AUTORISÉE avec score → exécution par la plateforme → confirmation REUSSIE. | Cumuls confirmés            |
+| **P2 — Transaction bloquée**          | Plateforme de paiement | Envoi de la demande → partie listée ou règle violée → réponse BLOQUÉE avec motifs → alerte enregistrée ; la plateforme n’exécute pas l’opération. | Aucun cumul, alerte ouverte |
+| **P3 — Demande invalide**             | Plateforme de paiement | Envoi d’une demande incomplète ou incohérente (devise, nature, agence inconnue) → rejet avec code d’erreur, sans verdict.              | Rien n’est enregistré       |
+| **P4 — Exécution échouée ou annulée** | Plateforme de paiement | Transaction autorisée → échec chez l’opérateur → confirmation ECHOUEE ou ANNULEE.                                                      | Réservation libérée         |
+
+**Opérations d’exploitation** (hors parcours d’acteur) : elles passent par l’interface /admin ou par les routes protégées, avec la clé d’API et le nom de l’utilisateur, enregistré comme auteur.
+
+| **Opération**                           | **Déroulement**                                                                                   | **Résultat**                          |
+|-----------------------------------------|---------------------------------------------------------------------------------------------------|---------------------------------------|
+| **Réinitialisation des accumulateurs**  | Ouverture de /admin → consultation des cumuls → choix de la portée et du motif → aperçu → confirmation. | Compteurs remis à zéro, action tracée |
+| **Levée d’une inscription**             | Demande de levée par un premier utilisateur → validation par un second utilisateur distinct.      | Inscription levée ou refus            |
 
 ##### e- Exigences techniques des plateformes cibles
 
@@ -89,22 +96,26 @@ Le module ne dépend d’aucune technologie particulière chez l’appelant. Une
 
 Côté serveur, le module requiert un système Linux 64 bits avec Docker Engine, Node.js 22 (dans l’image), PostgreSQL 16, un proxy inverse HTTPS et la configuration minimale décrite au chapitre IV (2 vCPU, 4 Go de RAM, 40 Go SSD). L’interface d’administration fonctionne dans tout navigateur récent.
 
-##### f- Acteurs cibles du module
+##### f- Acteur du module et exploitation
 
-***Tableau 7** : Acteurs cibles du module et leurs accès*
+***Tableau 7** : Acteur du module et accès d’exploitation*
 
-| **Acteur cible**                                     | **Usage du module**                                                 | **Accès**                                                                                    |
-|------------------------------------------------------|---------------------------------------------------------------------|----------------------------------------------------------------------------------------------|
-| **Plateformes de paiement d’InTouch**                | Appellent le module avant et après chaque transaction               | Clé d’API propre à chaque plateforme ; routes d’évaluation, de simulation et de confirmation |
-| **Service conformité (responsable de surveillance)** | Traite les alertes, suit les cumuls, réinitialise les accumulateurs | Interface /admin et routes de consultation, avec son nom enregistré comme auteur             |
-| **Service conformité (validateurs)**                 | Demandent puis valident les levées de liste noire                   | Deux personnes distinctes pour une même levée                                                |
-| **Équipe technique (DevOps)**                        | Déploie, sauvegarde et supervise le module                          | Serveur, Docker, variables d’environnement, sauvegardes                                      |
-| **Autorités (CENTIF-CI)**                            | Destinataires des déclarations de soupçon                           | Hors périmètre V1 : aucun accès au module                                                    |
+| **Acteur**                            | **Usage du module**                                   | **Accès**                                                                                    |
+|---------------------------------------|-------------------------------------------------------|----------------------------------------------------------------------------------------------|
+| **Plateformes de paiement d’InTouch** | Appellent le module avant et après chaque transaction | Clé d’API propre à chaque plateforme ; routes d’évaluation, de simulation et de confirmation |
+
+Les autres intervenants ne sont pas des acteurs de la conception :
+
+| **Intervenant (exploitation)**             | **Usage**                                                                        | **Accès**                                                                         |
+|--------------------------------------------|----------------------------------------------------------------------------------|-----------------------------------------------------------------------------------|
+| **Utilisateurs de l’outil d’exploitation** | Consultent alertes et cumuls, réinitialisent les accumulateurs, gèrent la liste noire (levée par deux personnes distinctes) | Interface /admin et routes protégées, avec leur nom enregistré comme auteur |
+| **Équipe technique (DevOps)**              | Déploie, sauvegarde et supervise le module                                       | Serveur, Docker, variables d’environnement, sauvegardes                           |
+| **Autorités (CENTIF-CI)**                  | Destinataires des déclarations de soupçon                                        | Hors périmètre V1 : aucun accès au module                                         |
 
 ##### g- Périmètre de la version V1
 
 - données de démonstration, sans paiement réel ni connexion aux opérateurs ;
 
-- pas de déclaration automatique à la CENTIF-CI ; les alertes sont traitées par le service conformité ;
+- pas de déclaration automatique à la CENTIF-CI ; les alertes sont consultables par l’API et traitées hors du module ;
 
 - règles chargées par le jeu de données initial (pas encore d’écran de gestion des règles) ; seules les règles de contrôle « avant » sont exécutées.

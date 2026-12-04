@@ -60,23 +60,18 @@ export async function verrouillerCibles(tx: Tx, cibles: CibleInscription[]): Pro
 }
 
 /**
- * Inscription qui couvre déjà cette cible pour la portée demandée : une inscription « tous services »
- * couvre tout ; une inscription limitée à un service ne couvre que ce service (RG 33).
- * Statuts retenus : par défaut, en vigueur (active ou levée demandée), pour refuser une inscription
+ * Inscription qui couvre déjà cette cible (la liste noire est globale : une inscription vaut pour
+ * tous les services). Statuts retenus : par défaut, en vigueur (active ou levée demandée), pour refuser une inscription
  * manuelle en double. Un bannissement automatique ne reprend qu'une inscription ACTIVE : une levée
  * déjà demandée ne doit pas effacer, une fois validée, un bannissement plus récent.
  */
 export function inscriptionCouvrante(
   tx: Tx,
   cible: CibleInscription,
-  serviceCode: string | null,
   statuts: readonly ListeNoire['statut'][] = STATUTS_EN_VIGUEUR,
 ): Promise<ListeNoire | null> {
   return tx.listeNoire.findFirst({
-    where: {
-      statut: { in: [...statuts] },
-      AND: [critere(cible), serviceCode === null ? { serviceCode: null } : { OR: [{ serviceCode: null }, { serviceCode }] }],
-    },
+    where: { statut: { in: [...statuts] }, AND: [critere(cible)] },
     orderBy: { numero: 'asc' },
   });
 }

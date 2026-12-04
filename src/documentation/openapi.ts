@@ -29,7 +29,7 @@ export const UtilisateurConformite = () =>
   ApiHeader({
     name: 'x-utilisateur',
     required: true,
-    description: "Nom de l'utilisateur du service conformité (absent = 400), enregistré comme auteur",
+    description: "Nom de l'utilisateur (Exploitation ; absent = 400), enregistré comme auteur",
   });
 
 /**

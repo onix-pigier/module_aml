@@ -111,32 +111,32 @@ const REGLES: Regle[] = [
   },
   {
     code: 'R_LISTE_NOIRE_CI', pays: 'CI', famille: 'INTERNE',
-    intitule: 'Partie inscrite en liste noire (règle technique, RG 22)',
+    intitule: 'Partie inscrite en liste noire (règle technique)',
     perimetre: 'TOUS', periode: null, cible: null,
     consequence: 'BLOQUER', seuilSig: null, services: TOUS_SERVICES,
   },
   {
     code: 'R_LISTE_NOIRE_GN', pays: 'GN', famille: 'INTERNE',
-    intitule: 'Partie inscrite en liste noire (règle technique, RG 22)',
+    intitule: 'Partie inscrite en liste noire (règle technique)',
     perimetre: 'TOUS', periode: null, cible: null,
     consequence: 'BLOQUER', seuilSig: null, services: TOUS_SERVICES,
   },
 ];
 
-/** RG 38 : le périmètre d'une règle est compatible avec le type des services qu'elle concerne. */
-function verifierRg38(): void {
+/** Le périmètre d'une règle est compatible avec le type des services qu'elle concerne (TOUS si PAYIN et PAYOUT). */
+function verifierPerimetres(): void {
   const typeDe = new Map(SERVICES.map((s) => [s.code, s.type]));
   for (const r of REGLES) {
     const types = new Set(r.services.map((c) => typeDe.get(c)));
     if (types.has(undefined)) throw new Error(`${r.code} : service inconnu`);
     const attendu: Perimetre = types.size > 1 ? 'TOUS' : [...types][0]!;
     if (r.perimetre !== attendu) {
-      throw new Error(`RG 38 : ${r.code} a le périmètre ${r.perimetre}, ses services imposent ${attendu}`);
+      throw new Error(`Périmètre incompatible : ${r.code} a le périmètre ${r.perimetre}, ses services imposent ${attendu}`);
     }
   }
 }
 
-verifierRg38();
+verifierPerimetres();
 
 const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
 await client.connect();
