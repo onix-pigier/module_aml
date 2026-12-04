@@ -10,6 +10,7 @@ import { versNombre } from '../common/taux.js';
 import { normaliserTelephone } from '../common/telephone.js';
 import { inscriptionCouvrante, verrouillerCibles, type CibleInscription } from '../liste-noire/inscriptions.js';
 import { PrismaService, type Tx } from '../prisma/prisma.service.js';
+import { anomaliesDeRegles } from './configuration.js';
 import type { DemandeEvaluation } from './demande.schema.js';
 import { empreinteDemande } from './empreinte.js';
 import { decider, laPlusConsommee, ordreRegles, type Decision } from './niveaux/decision.js';
@@ -115,6 +116,10 @@ export class EvaluationsService implements OnApplicationBootstrap {
           `(ex. R_LISTE_NOIRE_${codes[0]}) : voir docs/ajouter-un-pays.md`,
       );
     }
+    // Règles APRÈS et règles d'écart : mêmes vérifications que les contraintes SQL de REGLE_AML.
+    // Une règle fautive est signalée, sans empêcher le démarrage des autres pays.
+    const anomalies = anomaliesDeRegles(await this.prisma.regleAml.findMany({ orderBy: { code: 'asc' } }));
+    for (const anomalie of anomalies) this.logger.error(`Règle mal configurée : ${anomalie}`);
   }
 
   evaluer(demande: DemandeEvaluation): Promise<ReponseEvaluation> {
@@ -463,6 +468,7 @@ export class EvaluationsService implements OnApplicationBootstrap {
   /**
    * Niveau 5 : une alerte par règle violée et par cible (§6). Conséquence BANNIR : la cible est
    * inscrite en liste noire (TELEPHONE ou AGENCE), plus l'identité déclarée si elle est fournie (§12).
+   * Conséquence ALERTER : alerte ALERTE, sans blocage ni inscription (RG 17 modifiée).
    */
   private async alerter(tx: Tx, ctx: ContexteEvaluation, reference: string, instant: Date, mesures: Mesure[]): Promise<AlerteReponse[]> {
     const alertes: AlerteReponse[] = [];
@@ -495,7 +501,7 @@ export class EvaluationsService implements OnApplicationBootstrap {
       }
       const alerte = await tx.alerte.create({
         data: {
-          consequence: listeNoire ? 'BANNISSEMENT' : 'BLOCAGE',
+          consequence: listeNoire ? 'BANNISSEMENT' : m.regle.consequence === 'ALERTER' ? 'ALERTE' : 'BLOCAGE',
           motif,
           transactionRef: reference,
           regleCode: m.regle.code,

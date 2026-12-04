@@ -75,6 +75,8 @@ describe('Configuration : règle technique de liste noire par pays', () => {
     const app = await demarrer();
     try {
       expect(journal.mock.calls.map((c) => String(c[0])).filter((m) => m.includes('sans règle technique de liste noire'))).toEqual([]);
+      // Règles du seed cohérentes (règles APRÈS et d'écart) : aucune règle mal configurée.
+      expect(journal.mock.calls.map((c) => String(c[0])).filter((m) => m.includes('Règle mal configurée'))).toEqual([]);
     } finally {
       await app.close();
     }

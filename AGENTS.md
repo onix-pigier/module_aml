@@ -274,6 +274,11 @@ La recette remet les données transactionnelles à zéro avant de s'exécuter. L
 26. Contrainte `CHECK` : compteurs jamais négatifs (intégration « invariant SQL »).
 27. Délai minimal limité au pays de la transaction (intégration « délai : limité au pays »).
 
+**[en cours — étape 1 sur 4] Évolution « règles APRÈS et règle d'écart » (décision du 04/12/2026, branche `regles-apres-ecart`)** — réécriture complète de ce fichier à l'étape 4 ; d'ici là, cette note prime sur les passages contraires (§2, §6.4, §7, §12 « score » et « niveau »).
+- Fait : énumérations `ALERTER` (règle), `ALERTE` (alerte), `NON_APPLICABLE` (évaluation) ; colonnes `facteur_Reg` (pourcentage entier, 300 = ×3), `fenetre_Reg` (jours), `histMin_Reg` ; contraintes `regle_apres_sans_blocage`, `regle_apres_mesures`, `regle_ecart_coherente` (migrations `20261204100000`, `20261204100100`) ; mêmes vérifications au démarrage (`src/evaluations/configuration.ts`, erreur journalisée « Règle mal configurée », démarrage non bloqué).
+- RG 17 modifiée : BLOQUEE seulement si une mesure d'une règle BLOQUER ou BANNIR est violée (ou partie listée) ; une règle ALERTER violée crée une alerte `ALERTE` sans bloquer et rend la transaction signalée ; score = taux le plus élevé, ALERTER comprise : une transaction AUTORISEE peut dépasser 100 (`niveau` ELEVE, sans borne ; DEPASSE ⇔ BLOQUEE). Tests : `decision.spec.ts`, `configuration.spec.ts`, `test/integration/alerter.int-spec.ts`, `regles-contraintes.int-spec.ts`.
+- Pas encore : aucune règle ALERTER, APRÈS ou d'écart dans le seed ; règle d'écart non mesurée (étape 2) ; règles APRÈS non exécutées à la confirmation (étape 3).
+
 ## 13. Consignes aux agents IA
 - Lire ce fichier avant toute tâche ; en cas d'écart entre ce fichier et le code, le signaler au lieu de choisir.
 - Ne jamais modifier le contrat d'API, le modèle ou une règle de gestion sans expliciter l'impact sur le mémoire.

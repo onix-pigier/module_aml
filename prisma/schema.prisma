@@ -80,12 +80,14 @@ enum TypeCible {
 
 enum ConsequenceRegle {
   BLOQUER
-  BANNIR
+  BANNIR // « interdiction » du mémoire : blocage + inscription automatique en liste noire
+  ALERTER // alerte sans blocage (RG 17 modifiée, évolution du 04/12/2026)
 }
 
 enum ConsequenceAlerte {
   BLOCAGE
   BANNISSEMENT
+  ALERTE // règle ALERTER violée : la transaction n'est pas bloquée
 }
 
 // [proposé] valeurs non fixées par le mémoire
@@ -127,6 +129,7 @@ enum EtatReservation {
 enum ResultatEvaluation {
   CONFORME
   VIOLEE
+  NON_APPLICABLE // contrôle sans objet (historique insuffisant, compteur absent)
 }
 
 // -----------------------------------------------------------------------------
@@ -245,7 +248,13 @@ model Transaction {
 // -----------------------------------------------------------------------------
 // REGLE_AML (code_Reg, fam_Reg, int_Reg, perim_Reg, moment_Reg, period_Reg,
 //   nbMax_Reg, cumMax_Reg, montMax_Reg, serie_Reg, delai_Reg, cible_Reg,
-//   conseq_Reg, seuilSig_Reg, stat_Reg, #code_Pays)
+//   conseq_Reg, seuilSig_Reg, stat_Reg, facteur_Reg, fenetre_Reg, histMin_Reg, #code_Pays)
+// Contraintes (migration 20261204100100_regles_apres_ecart) :
+//   regle_apres_sans_blocage : une règle APRES n'a jamais la conséquence BLOQUER ;
+//   regle_apres_mesures      : une règle APRES ne mesure que nbMax / cumMax, sans seuil de signalement ;
+//   regle_ecart_coherente    : facteur, fenêtre et historique minimal renseignés ensemble, bornés,
+//                              règle AVANT, cible TELEPHONE, aucune autre mesure ni période.
+// Les mêmes règles sont vérifiées au démarrage (src/evaluations/configuration.ts).
 // -----------------------------------------------------------------------------
 
 model RegleAml {
@@ -264,6 +273,10 @@ model RegleAml {
   consequence      ConsequenceRegle @default(BLOQUER) @map("conseq_Reg")
   seuilSignalement Int?             @map("seuilSig_Reg") // null : jamais de signalement
   statut           Statut           @default(ACTIF) @map("stat_Reg")
+  // AJOUT (évolution du 04/12/2026) — règle d'écart au profil habituel ; NULL : règle sans écart
+  facteurProfil    Int?             @map("facteur_Reg") // pourcentage entier du montant moyen (300 = ×3)
+  fenetreJours     Int?             @map("fenetre_Reg") // fenêtre glissante du profil, en jours
+  historiqueMin    Int?             @map("histMin_Reg") // transactions réussies minimales, sinon NON_APPLICABLE
   paysCode         String           @map("code_Pays") @db.Char(2)
 
   pays      Pays        @relation(fields: [paysCode], references: [code])
