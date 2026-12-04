@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomBytes } from 'node:crypto';
 import { Prisma } from '../generated/prisma/client.js';
-import type { TypeService } from '../generated/prisma/enums.js';
+import type { Perimetre, TypeService } from '../generated/prisma/enums.js';
 import { Horloge } from '../common/horloge.js';
 import type { Env } from '../config/env.js';
 import { PrismaService, type Tx } from '../prisma/prisma.service.js';
@@ -247,6 +247,27 @@ export class AccumulationsService {
           ORDER BY t."dateEval_Trans" DESC LIMIT 1)
       ) AS derniere`;
     return derniere;
+  }
+
+  /**
+   * Profil habituel d'un numéro pour la règle d'écart (évolution du 04/12/2026) : nombre et somme des
+   * transactions REUSSIE du numéro (origine ou destination, comptées une fois), dans le pays, sur la
+   * fenêtre glissante [debut ; fin[ de l'heure serveur d'évaluation (dateEval_Trans, jamais la date
+   * déclarée par la plateforme), restreintes au périmètre de la règle. La transaction courante n'est
+   * pas encore enregistrée (et serait EN_ATTENTE) : elle est exclue par construction.
+   * Index : (numOrig_Trans, dateEval_Trans) et (numDest_Trans, dateEval_Trans), combinés par
+   * PostgreSQL (BitmapOr) ; le statut est filtré à la lecture (pas d'index sur statOp_Trans, pour
+   * garder les mises à jour de confirmation HOT). Lu sous le verrou des compteurs du numéro.
+   */
+  async profil(tx: Tx, paysCode: string, telephone: string, perimetre: Perimetre, debut: Date, fin: Date): Promise<{ nb: number; somme: bigint }> {
+    const [{ nb, somme }] = await tx.$queryRaw<{ nb: number; somme: bigint }[]>`
+      SELECT count(*)::int AS nb, COALESCE(sum(t."mont_Trans"), 0)::bigint AS somme
+      FROM "transaction" t JOIN service s ON s."code_Serv" = t."code_Serv"
+      WHERE (t."numOrig_Trans" = ${telephone} OR t."numDest_Trans" = ${telephone})
+        AND t."dateEval_Trans" >= ${debut} AND t."dateEval_Trans" < ${fin}
+        AND t."code_Pays" = ${paysCode} AND t."statOp_Trans" = 'REUSSIE'
+        AND (${perimetre}::text = 'TOUS' OR s."type_Serv"::text = ${perimetre}::text)`;
+    return { nb, somme };
   }
 
   /**

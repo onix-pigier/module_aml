@@ -14,7 +14,7 @@ import { anomaliesDeRegles } from './configuration.js';
 import type { DemandeEvaluation } from './demande.schema.js';
 import { empreinteDemande } from './empreinte.js';
 import { decider, laPlusConsommee, ordreRegles, type Decision } from './niveaux/decision.js';
-import { mesurer, type CibleMesuree, type Mesure, type RegleMesurable } from './niveaux/mesures.js';
+import { mesurer, type CibleMesuree, type Mesure, type Profil, type RegleMesurable } from './niveaux/mesures.js';
 import type { AlerteReponse, ControleReponse, CumulReponse, ReponseEvaluation } from './reponse.js';
 
 /** Demande vérifiée au niveau 1 : données normalisées et référentiel chargé. */
@@ -47,6 +47,9 @@ interface PartieListee {
 }
 
 type RegleChargee = RegleMesurable & {
+  facteurProfil: number | null;
+  fenetreJours: number | null;
+  historiqueMin: number | null;
   moment: 'AVANT' | 'APRES';
   viser: { agenceCode: string }[];
   encadrer: { partenaireCode: string }[];
@@ -67,6 +70,7 @@ const LIBELLE_MESURE: Record<Mesure['type'], string> = {
   CUMUL: 'Montant cumulé',
   SERIE: 'Série de montants identiques',
   DELAI: 'Délai depuis la transaction précédente (s)',
+  ECART: 'Montant comparé au profil habituel',
 };
 
 /** Annulation volontaire d'une simulation : la transaction SQL est annulée, la réponse est rendue. */
@@ -413,6 +417,7 @@ export class EvaluationsService implements OnApplicationBootstrap {
         let compteur: Compteur | null = null;
         let serie: number | null = null;
         let derniere: Date | null = null;
+        let profil: Profil | null = null;
         if (regle.nbMax !== null || regle.cumulMax !== null || regle.serieMax !== null) {
           if (regle.periode === null) throw new Error(`${regle.code} : plafond par période sans période`);
           compteur = parCle.get(cleTexte(cible.typeCible, cible.valeur, regle.perimetre, regle.periode, cleTranche(regle.periode, instant))) ?? null;
@@ -424,7 +429,15 @@ export class EvaluationsService implements OnApplicationBootstrap {
           if (cible.typeCible !== 'TELEPHONE') throw new Error(`${regle.code} : délai minimal défini seulement pour un téléphone`);
           derniere = await this.accumulations.derniereOperation(tx, ctx.paysCode, cible.valeur);
         }
-        mesures.push(...mesurer(regle, cible, { montant: ctx.montant, instant, compteur, serie, derniereOperation: derniere }));
+        if (regle.facteurProfil !== null) {
+          // Règle d'écart : profil du numéro sur la fenêtre glissante qui précède l'instant d'évaluation,
+          // lu sous le verrou de ses compteurs (cohérent avec les confirmations du même numéro).
+          if (cible.typeCible !== 'TELEPHONE') throw new Error(`${regle.code} : écart au profil défini seulement pour un téléphone`);
+          if (regle.fenetreJours === null) throw new Error(`${regle.code} : règle d'écart sans fenêtre`);
+          const debut = new Date(instant.getTime() - regle.fenetreJours * 86_400_000);
+          profil = await this.accumulations.profil(tx, ctx.paysCode, cible.valeur, regle.perimetre, debut, instant);
+        }
+        mesures.push(...mesurer(regle, cible, { montant: ctx.montant, instant, compteur, serie, derniereOperation: derniere, profil }));
       }
     }
 
@@ -440,7 +453,7 @@ export class EvaluationsService implements OnApplicationBootstrap {
         valeurMesuree: m.valeurMesuree,
         seuil: m.seuil,
         taux: m.taux,
-        resultat: ms.some((x) => x.violee) ? ('VIOLEE' as const) : ('CONFORME' as const),
+        resultat: ms.some((x) => x.violee) ? ('VIOLEE' as const) : ms.every((x) => x.nonApplicable) ? ('NON_APPLICABLE' as const) : ('CONFORME' as const),
       };
     });
     if (evaluer.length > 0) await tx.evaluer.createMany({ data: evaluer });
@@ -483,10 +496,7 @@ export class EvaluationsService implements OnApplicationBootstrap {
     }
     for (const ms of groupes) {
       const m = laPlusConsommee(ms);
-      const motif = tronquer(
-        `[${m.regle.code}] ${m.regle.intitule} — ${m.cible.typeCible} ${m.cible.valeur} — ${LIBELLE_MESURE[m.type]} : ` +
-          `${m.valeurMesuree} pour un ${m.type === 'DELAI' ? 'minimum' : 'maximum'} de ${m.seuil}`,
-      );
+      const motif = motifAlerte(m);
       let listeNoire: string | null = null;
       if (m.regle.consequence === 'BANNIR') {
         if (m.cible.typeCible === 'PARTENAIRE') {
@@ -585,7 +595,7 @@ export class EvaluationsService implements OnApplicationBootstrap {
     const agences = uniques([ctx.agences.origine?.code ?? null, ctx.agences.destination?.code ?? null]);
     return regles
       .filter((r) => r.moment === 'AVANT') // règles APRÈS : modélisées, non appliquées en V1
-      .filter((r) => r.nbMax !== null || r.cumulMax !== null || r.montantMax !== null || r.serieMax !== null || r.delaiSecondes !== null)
+      .filter((r) => r.nbMax !== null || r.cumulMax !== null || r.montantMax !== null || r.serieMax !== null || r.delaiSecondes !== null || r.facteurProfil !== null)
       .filter((r) => r.concerner.some((c) => c.serviceCode === ctx.serviceCode))
       .filter((r) => r.perimetre === 'TOUS' || r.perimetre === ctx.typeService)
       .filter((r) => r.viser.length === 0 || r.viser.some((v) => agences.includes(v.agenceCode)))
@@ -687,7 +697,7 @@ function controleDe(m: Mesure): ControleReponse {
     regle: m.regle.code,
     famille: m.regle.famille,
     intitule: m.regle.intitule,
-    resultat: m.violee ? 'VIOLEE' : 'CONFORME',
+    resultat: m.violee ? 'VIOLEE' : m.nonApplicable ? 'NON_APPLICABLE' : 'CONFORME',
     valeurMesuree: m.valeurMesuree === null ? null : versNombre(m.valeurMesuree),
     seuil: m.seuil === null ? null : versNombre(m.seuil),
     taux: m.taux,
@@ -711,6 +721,20 @@ function grouper<T>(elements: readonly T[], cle: (e: T) => string): Map<string, 
 
 function cleTexte(typeCible: string, valeur: string, perimetre: string, periode: string, tranche: string): string {
   return [typeCible, valeur, perimetre, periode, tranche].join('|');
+}
+
+/**
+ * Motif d'une alerte (255 caractères au plus) : « [CODE] intitulé — CIBLE valeur — mesure : valeur pour
+ * un maximum (ou minimum) de seuil » ; une mesure d'écart ajoute son explication : facteur, moyenne,
+ * nombre de transactions réussies et fenêtre du profil (« (300 % de la moyenne 20000, 3 réussies en 30 j) »).
+ */
+export function motifAlerte(m: Mesure): string {
+  const base =
+    `[${m.regle.code}] ${m.regle.intitule} — ${m.cible.typeCible} ${m.cible.valeur} — ${LIBELLE_MESURE[m.type]} : ` +
+    `${m.valeurMesuree} pour un ${m.type === 'DELAI' ? 'minimum' : 'maximum'} de ${m.seuil}`;
+  if (m.type !== 'ECART' || !m.profil || m.profil.nb === 0) return tronquer(base);
+  const moyenne = m.profil.somme / BigInt(m.profil.nb);
+  return tronquer(`${base} (${m.regle.facteurProfil} % de la moyenne ${moyenne}, ${m.profil.nb} réussies en ${m.regle.fenetreJours} j)`);
 }
 
 function tronquer(texte: string, max = 255): string {

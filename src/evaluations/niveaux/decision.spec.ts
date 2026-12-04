@@ -207,6 +207,10 @@ describe('decider — RG 17 modifiée : règles ALERTER (évolution du 04/12/202
   it('partie listée → BLOQUEE même si seule une règle ALERTER est violée', () => {
     expect(decider([mesure(alerter('R_ALERTE'), 15_000n, 10_000n, 'MONTANT')], true).verdict).toBe('BLOQUEE');
   });
+  it('contrôle NON_APPLICABLE (écart sous l’historique minimal) : ni blocage, ni signalement, hors score', () => {
+    const na: Mesure = { ...mesure(alerter('R_ECART'), 2n, 3n), type: 'ECART', taux: null, violee: false, nonApplicable: true };
+    expect(decider([na, mesure(CUMUL, 20_000n, 500_000n)], false)).toEqual({ verdict: 'AUTORISEE', score: 4, niveau: 'FAIBLE', signalee: false });
+  });
   it('estBloquante : violée et conséquence BLOQUER ou BANNIR seulement', () => {
     expect(estBloquante(mesure(CUMUL, 600_000n, 500_000n))).toBe(true);
     expect(estBloquante(mesure({ ...CUMUL, consequence: 'BANNIR' }, 600_000n, 500_000n))).toBe(true);
