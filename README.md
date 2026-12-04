@@ -16,21 +16,38 @@ docker compose up -d
 npm ci && npx prisma migrate deploy && npx prisma db seed
 ```
 
+Pour le développement de l'API seule :
+
+```bash
+npm run dev
+```
+
+Pour servir l'interface exportée par l'API sur le port 3000 :
+
 ```bash
 npm run build:admin
 ```
 
+Pour l'interface avec rechargement à chaud, dans un second terminal :
+
 ```bash
-npm run dev
+npm run dev:admin
+```
+
+Ou lancez les deux serveurs ensemble :
+
+```bash
+npm run dev:full
 ```
 
 | Adresse | Contenu |
 |---|---|
 | `http://localhost:3000/aml/v1/…` | API (en-tête `x-api-key`) |
 | `http://localhost:3000/docs` | Documentation OpenAPI (Swagger) |
-| `http://localhost:3000/admin` | Interface d'exploitation (Next.js, export statique) |
+| `http://localhost:3000/admin` | Interface d'exploitation exportée (après `npm run build:admin`) |
+| `http://localhost:3001/admin` | Interface d'exploitation en développement, avec rechargement à chaud |
 
-Pour travailler sur l'interface avec rechargement à chaud : `npm --prefix interface-admin run dev` (port 3001, appels relayés vers l'API du port 3000), puis `http://localhost:3001/admin`.
+En développement, ouvrez `http://localhost:3001/admin` : les appels sont relayés vers l'API du port 3000 et les modifications de `interface-admin/` sont prises en compte automatiquement. Le port 3000 sert l'export statique ; il faut relancer `npm run build:admin` puis l'API pour actualiser cette version.
 
 ## Tester
 

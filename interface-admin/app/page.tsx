@@ -160,7 +160,7 @@ export default function Administration() {
 
       <main className="mx-auto grid max-w-7xl gap-6 px-4 py-8 sm:px-6 lg:grid-cols-[360px_1fr]">
         <div className="space-y-6 lg:sticky lg:top-24 lg:self-start">
-          <Carte titre="Identification" sousTitre="Clé d'API et nom de l'utilisateur, envoyés avec chaque appel. Rien n'est conservé par le navigateur.">
+          <Carte titre="Identification" sousTitre="Clé d'API et nom de l'utilisateur, envoyés avec chaque appel.">
             <form onSubmit={connecter} className="space-y-4" autoComplete="off">
               <Champ libelle="Clé d'API">
                 <input
@@ -193,6 +193,13 @@ export default function Administration() {
                 {connecte ? 'Clé vérifiée ✓' : 'Se connecter'}
               </Bouton>
             </form>
+            {message?.genre === 'erreur' && (
+              <div className="mt-4">
+                <Message genre="erreur" compact>
+                  {message.texte}
+                </Message>
+              </div>
+            )}
           </Carte>
 
           <Carte titre="Cible" sousTitre="Pays, type de cible et valeur.">
@@ -240,7 +247,7 @@ export default function Administration() {
         </div>
 
         <div className="min-w-0 space-y-6">
-          {message && <Message genre={message.genre}>{message.texte}</Message>}
+          {message && message.genre !== 'erreur' && <Message genre={message.genre}>{message.texte}</Message>}
 
           {!cumuls && (
             <div className="grid place-items-center rounded-2xl border-2 border-dashed border-marque-200 bg-white/60 px-6 py-20 text-center">
@@ -255,10 +262,6 @@ export default function Administration() {
 
           {cumuls && cibleConsultee && (
             <Carte titre="Réinitialisation" sousTitre={`${cibleConsultee.typeCible} ${cumuls.cible.split(' ').slice(1).join(' ')} · ${cibleConsultee.paysCode}`} accent="danger">
-              <Message genre="info">
-                La réinitialisation lève un plafond : elle est réservée aux erreurs avérées. Le confirmé est remis à zéro ; les transactions encore en réservation provisoire
-                restent comptées.
-              </Message>
               <form onSubmit={voirApercu} className="mt-5 grid gap-4 md:grid-cols-[220px_1fr]" autoComplete="off">
                 <Champ libelle="Période">
                   <select
@@ -324,11 +327,6 @@ export default function Administration() {
         />
       )}
 
-      <footer className="border-t border-marque-100 bg-white">
-        <div className="mx-auto max-w-7xl px-4 py-5 text-xs text-slate-500 sm:px-6">
-          Module AML — interface du service conformité. Les données viennent de l'API (clé d'API obligatoire) ; la page ne conserve rien.
-        </div>
-      </footer>
     </>
   );
 }

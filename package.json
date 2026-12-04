@@ -9,7 +9,9 @@
   "scripts": {
     "build": "nest build",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
-    "dev": "nest start",
+    "dev": "nest start --watch",
+    "dev:admin": "npm --prefix interface-admin run dev",
+    "dev:full": "sh -c 'npm run dev & api_pid=$!; trap \"kill $api_pid 2>/dev/null\" EXIT INT TERM; npm run dev:admin'",
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",

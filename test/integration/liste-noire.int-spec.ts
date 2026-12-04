@@ -83,7 +83,7 @@ describe('Liste noire : inscriptions, doublons et consultation', () => {
     const reponses = await Promise.all(
       Array.from({ length: 8 }, () => alice().post('/aml/v1/liste-noire', { typeCible: 'TELEPHONE', telephone: tel, cause: 'x' })),
     );
-    expect(reponses.map((x) => x.status).sort()).toEqual([201, 409, 409, 409, 409, 409, 409, 409]);
+    expect(reponses.map((x) => x.status).sort((a, b) => a - b)).toEqual([201, 409, 409, 409, 409, 409, 409, 409]);
     expect(await r.prisma.listeNoire.count({ where: { telephone: tel } })).toBe(1);
   });
 
