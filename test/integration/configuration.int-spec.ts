@@ -1,4 +1,5 @@
-// RG 22 : un pays actif sans règle technique de liste noire est signalé en erreur au démarrage,
+// Écart assumé (alerte rattachée à une règle au niveau physique) : toute alerte porte une règle, donc un pays actif sans
+// règle technique de liste noire est signalé en erreur au démarrage,
 // sans empêcher les autres pays de fonctionner ; une partie listée de ce pays reçoit un 500 sans
 // verdict (jamais d'autorisation).
 import { Logger, type INestApplication } from '@nestjs/common';
@@ -12,7 +13,7 @@ const base = new pg.Client({ connectionString: URL_BASE_TEST });
 
 /** Purge idempotente du pays de test (règles d'abord : clé étrangère). */
 async function purger(): Promise<void> {
-  await base.query(`TRUNCATE TABLE alerte, evaluer, alimenter, impliquer, comparer, accumulation, liste_noire, "transaction"`);
+  await base.query(`TRUNCATE TABLE alerte, evaluer, alimenter, impliquer, accumulation, liste_noire, "transaction"`);
   await base.query(`DELETE FROM regle_aml WHERE "code_Pays" = 'ZZ'`);
   await base.query(`DELETE FROM pays WHERE "code_Pays" = 'ZZ'`);
 }
@@ -48,7 +49,7 @@ describe('Configuration : règle technique de liste noire par pays', () => {
     const app = await demarrer();
     try {
       expect(journal.mock.calls.map((c) => String(c[0]))).toContainEqual(
-        expect.stringContaining('Pays actifs sans règle technique de liste noire (RG 22) : ZZ.'),
+        expect.stringContaining('Pays actifs sans règle technique de liste noire (alerte rattachée à une règle au niveau physique) : ZZ.'),
       );
       const corps = (reference: string, paysCode: string, numeroOrigine: string) => ({
         reference, cleIdempotence: reference, serviceCode: 'MTN_CASHOUT', paysCode, natureOperation: 'CASHOUT',
@@ -73,7 +74,9 @@ describe('Configuration : règle technique de liste noire par pays', () => {
     );
     const app = await demarrer();
     try {
-      expect(journal.mock.calls.map((c) => String(c[0])).filter((m) => m.includes('RG 22'))).toEqual([]);
+      expect(journal.mock.calls.map((c) => String(c[0])).filter((m) => m.includes('sans règle technique de liste noire'))).toEqual([]);
+      // Règles du seed cohérentes (règles APRÈS et d'écart) : aucune règle mal configurée.
+      expect(journal.mock.calls.map((c) => String(c[0])).filter((m) => m.includes('Règle mal configurée'))).toEqual([]);
     } finally {
       await app.close();
     }

@@ -32,87 +32,55 @@ L’analyse du domaine fait apparaître les neuf entités suivantes :
 
 - Liste noire
 
+Ces entités sont reliées par quatorze associations :
+
+- **huit dépendances fonctionnelles (x,1)** : RELEVER (Transaction → Service), BENEFICIER (Transaction → Partenaire réseau), DEROULER (Transaction → Pays), APPLIQUER (Règle AML → Pays), RATTACHER (Accumulation → Pays), RAPPORTER (Alerte → Liste noire), APPARTENIR (Agence → Partenaire réseau), CIBLER (Liste noire → Agence) ;
+
+- **six associations composites (n,n)** : IMPLIQUER (Transaction, Agence), ALIMENTER (Transaction, Accumulation), EVALUER (Transaction, Règle AML), CONCERNER (Règle AML, Service), ENCADRER (Règle AML, Partenaire réseau), VISER (Règle AML, Agence).
+
+Le MCD ne relie pas : Service et Liste noire (la liste noire est globale, elle vaut pour tous les services), Règle AML et Alerte, Règle AML et Accumulation, Alerte et Transaction.
+
 #### 3- Règles de gestion
 
 Une règle de gestion est une contrainte applicable à une action, une activité ou un processus au sein de l’entreprise. Elle peut découler de l’environnement externe ou être définie par l’entreprise elle-même. Ces règles peuvent s’appliquer aux sous-systèmes opérationnels, de pilotage ou d’information. Après analyse, nous avons identifié les règles de gestion suivantes :
 
-**RG 1 :** Une transaction relève d’un seul service
+**RG 1 :** Une transaction relève d’un seul service (RELEVER)
 
-**RG 2 :** Un service concerne zéro ou plusieurs transactions
+**RG 2 :** Une transaction bénéficie à zéro ou un seul partenaire réseau (BENEFICIER)
 
-**RG 3 :** Une transaction bénéficie à zéro ou un seul partenaire réseau
+**RG 3 :** Une transaction implique zéro, une ou deux agences : au plus une d’origine et une de destination (IMPLIQUER)
 
-**RG 4 :** Un partenaire réseau bénéficie de zéro ou plusieurs transactions
+**RG 4 :** Une transaction alimente zéro ou plusieurs compteurs d’accumulation (ALIMENTER)
 
-**RG 5 :** Une transaction implique zéro, une ou deux agences (au plus une d’origine et une de destination)
+**RG 5 :** Une transaction est évaluée par zéro ou plusieurs règles AML (EVALUER)
 
-**RG 6 :** Une agence est impliquée dans zéro ou plusieurs transactions
+**RG 6 :** Une règle AML concerne un ou plusieurs services (CONCERNER)
 
-**RG 7 :** Une transaction alimente zéro ou plusieurs compteurs d’accumulation
+**RG 7 :** Une règle AML encadre zéro ou plusieurs partenaires réseau (ENCADRER)
 
-**RG 8 :** Un compteur d’accumulation est alimenté par zéro ou plusieurs transactions
+**RG 8 :** Une règle AML vise zéro ou plusieurs agences (VISER)
 
-**RG 9 :** Une transaction génère zéro ou plusieurs alertes
+**RG 9 :** Une alerte se rapporte à zéro ou une seule inscription en liste noire (RAPPORTER)
 
-**RG 10 :** Une alerte est générée par une seule transaction
+**RG 10 :** Une agence appartient à un seul partenaire réseau (APPARTENIR)
 
-**RG 11 :** Une transaction est évaluée par zéro ou plusieurs règles AML
+**RG 11 :** Une transaction se déroule dans un seul pays (DEROULER)
 
-**RG 12 :** Une règle AML évalue zéro ou plusieurs transactions
+**RG 12 :** Une règle AML s’applique dans un seul pays, dont la devise exprime ses seuils (APPLIQUER)
 
-**RG 13 :** Une règle AML concerne un ou plusieurs services
+**RG 13 :** Un compteur d’accumulation est rattaché à un seul pays (RATTACHER)
 
-**RG 14 :** Un service est concerné par zéro ou plusieurs règles AML
+**RG 14 :** Une inscription en liste noire cible zéro ou une seule agence (CIBLER)
 
-**RG 15 :** Une règle AML encadre zéro ou plusieurs partenaires réseau
+**RG 15 :** Une transaction est déclarée dans la devise de son pays ; sinon elle est refusée sans être enregistrée
 
-**RG 16 :** Un partenaire réseau est encadré par zéro ou plusieurs règles AML
+**RG 16 :** Le périmètre de cumul d’une règle AML est compatible avec le type des services qu’elle concerne (TOUS si elle concerne des services PAYIN et PAYOUT)
 
-**RG 17 :** Une règle AML vise zéro ou plusieurs agences
+**RG 17 :** Le verdict d’une transaction est BLOQUÉE dès qu’une de ses parties est inscrite en liste noire ou qu’une évaluation réalisée avant son exécution, pour une règle de conséquence BLOQUER ou BANNIR, est violée ; son score vaut alors au moins 100. Une règle de conséquence ALERTER violée produit une alerte sans bloquer la transaction, qui est signalée si elle est autorisée. Le score est le taux de consommation le plus élevé parmi les évaluations réalisées avant l’exécution, règles ALERTER comprises ; il peut dépasser 100 pour une transaction autorisée.
 
-**RG 18 :** Une agence est visée par zéro ou plusieurs règles AML
+**RG 18 :** Une règle AML contrôlée APRÈS l’exécution porte sur une période et ne mesure que le nombre ou le cumul maximal de transactions ; elle s’applique à la confirmation d’une transaction réussie, sur la part confirmée des cumuls, et ne peut qu’alerter ou bannir : bannir inscrit en liste noire le numéro ou l’agence ciblés et, si elle est déclarée, l’identité de la partie, pour leurs transactions suivantes, sans revenir sur la transaction déjà exécutée. Une règle de conséquence BANNIR ne cible jamais un partenaire réseau, qui ne peut pas être inscrit en liste noire.
 
-**RG 19 :** Une règle AML est comparée à zéro ou plusieurs compteurs d’accumulation
-
-**RG 20 :** Un compteur d’accumulation est comparé à zéro ou plusieurs règles AML
-
-**RG 21 :** Une règle AML déclenche zéro ou plusieurs alertes
-
-**RG 22 :** Une alerte est déclenchée par une seule règle AML
-
-**RG 23 :** Une alerte se rapporte à zéro ou une seule inscription en liste noire (celle qu’elle provoque ou celle qu’elle détecte)
-
-**RG 24 :** Une inscription en liste noire fait l’objet de zéro ou plusieurs alertes
-
-**RG 25 :** Une agence appartient à un seul partenaire réseau
-
-**RG 26 :** Un partenaire réseau possède zéro ou plusieurs agences
-
-**RG 27 :** Une transaction se déroule dans un seul pays
-
-**RG 28 :** Dans un pays se déroulent zéro ou plusieurs transactions
-
-**RG 29 :** Une règle AML s’applique dans un seul pays, dont la devise exprime ses seuils
-
-**RG 30 :** Dans un pays s’appliquent zéro ou plusieurs règles AML
-
-**RG 31 :** Un compteur d’accumulation est rattaché à un seul pays
-
-**RG 32 :** Un pays compte zéro ou plusieurs compteurs d’accumulation
-
-**RG 33 :** Une inscription en liste noire est limitée à zéro ou un seul service (sans service, elle vaut pour tous)
-
-**RG 34 :** Un service limite zéro ou plusieurs inscriptions en liste noire
-
-**RG 35 :** Une inscription en liste noire cible zéro ou une seule agence
-
-**RG 36 :** Une agence est ciblée par zéro ou plusieurs inscriptions en liste noire
-
-**RG 37 :** Une transaction est déclarée dans la devise de son pays ; sinon elle est refusée sans être enregistrée
-
-**RG 38 :** Le périmètre de cumul d’une règle AML est compatible avec le type des services qu’elle concerne (TOUS si elle concerne des services PAYIN et PAYOUT)
-
-**RG 39 :** Le verdict d’une transaction est BLOQUÉE dès qu’une de ses évaluations est violée ; son score est le taux de consommation le plus élevé
+**RG 19 :** Une règle d’écart est contrôlée avant l’exécution et cible un numéro de téléphone : elle est violée si le montant de la transaction dépasse le montant moyen des transactions réussies de ce numéro, en origine ou en destination, dans le même pays et le même périmètre, sur sa fenêtre, multiplié par son facteur ; la fenêtre est mesurée à l’heure du module, et l’évaluation est NON APPLICABLE tant que le numéro compte moins de transactions réussies que l’historique minimal.
 
 #### 4- Le dictionnaire des données
 
@@ -152,7 +120,7 @@ Un dictionnaire des données est une collection de métadonnées ou de référen
 | ident_Trans                  | Identité déclarée (facultative)                           | AN       | 100          | E/SIG      |                  |
 | statOp_Trans                 | Statut opérationnel de la transaction                     | A        | 10           | E/SIT      |                  |
 | verdict_Trans                | Verdict AML (AUTORISÉE / BLOQUÉE), déduit des évaluations | A        | 9            | CA         |                  |
-| score_Trans                  | Score de risque (0 à 100)                                 | N        | 3            | CA         |                  |
+| score_Trans                  | Score de risque (sans borne haute)                        | N        | 5            | CA         |                  |
 | **Entité Règle AML**         |                                                           |          |              |            |                  |
 | **<u>code_Reg</u>**          | Code de la règle                                          | AN       | 30           | E/SIG      | ID               |
 | fam_Reg                      | Famille (RÉGLEMENTAIRE / INTERNE)                         | A        | 13           | E/SIG      |                  |
@@ -166,9 +134,12 @@ Un dictionnaire des données est une collection de métadonnées ou de référen
 | serie_Reg                    | Série maximale de montants identiques                     | N        | 4            | E/SIG      |                  |
 | delai_Reg                    | Délai minimal entre deux transactions (s)                 | N        | 6            | E/SIG      |                  |
 | cible_Reg                    | Cible comptée (TÉLÉPHONE / AGENCE / PARTENAIRE)           | A        | 10           | E/SIG      |                  |
-| conseq_Reg                   | Conséquence (BLOQUER / BANNIR)                            | A        | 7            | E/SIG      |                  |
+| conseq_Reg                   | Conséquence (ALERTER / BLOQUER / BANNIR)                  | A        | 7            | E/SIG      |                  |
 | seuilSig_Reg                 | Seuil de signalement du score                             | N        | 3            | E/SIG      |                  |
 | stat_Reg                     | Statut de la règle                                        | A        | 10           | E/SIT      |                  |
+| facteur_Reg                  | Facteur d’écart toléré, en pourcentage de la moyenne (300 = × 3) | N | 4         | E/SIG      |                  |
+| fenetre_Reg                  | Fenêtre du profil habituel (jours)                        | N        | 3            | E/SIG      |                  |
+| histMin_Reg                  | Historique minimal du profil (transactions réussies)      | N        | 4            | E/SIG      |                  |
 | **Entité Accumulation**      |                                                           |          |              |            |                  |
 | **<u>num_Acc</u>**           | Numéro du compteur                                        | AN       | 30           | E/SIG      | ID               |
 | typeCib_Acc                  | Type de cible                                             | A        | 10           | E/SIG      |                  |
@@ -186,7 +157,7 @@ Un dictionnaire des données est une collection de métadonnées ou de référen
 | **Entité Alerte**            |                                                           |          |              |            |                  |
 | **<u>num_Al</u>**            | Numéro de l’alerte                                        | AN       | 30           | E/SIG      | ID               |
 | dateH_Al                     | Date et heure de l’alerte                                 | AN       | 16           | E/MVT      | JJ/MM/AAAA hh:mm |
-| conseq_Al                    | Conséquence appliquée (BLOCAGE / BANNISSEMENT)            | A        | 12           | E/SIG      | figée à la date  |
+| conseq_Al                    | Conséquence de l’alerte (ALERTE / BLOCAGE / BANNISSEMENT) | A        | 12           | E/SIG      | figée à la date  |
 | motif_Al                     | Motif de l’alerte                                         | AN       | 255          | E/SIG      |                  |
 | statTrait_Al                 | Statut de traitement                                      | A        | 10           | E/SIT      |                  |
 | **Entité Liste noire**       |                                                           |          |              |            |                  |
@@ -211,7 +182,7 @@ Un dictionnaire des données est une collection de métadonnées ou de référen
 | valMes_Eval                  | Valeur mesurée par le contrôle                            | N        | 15           | CA         |                  |
 | seuil_Eval                   | Seuil appliqué                                            | N        | 15           | E/SIG      | figé à la date   |
 | taux_Eval                    | Taux de consommation du seuil (%)                         | N        | 5            | CA         |                  |
-| result_Eval                  | Résultat de l’évaluation (CONFORME / VIOLÉE)              | A        | 8            | CA         |                  |
+| result_Eval                  | Résultat de l’évaluation (CONFORME / VIOLÉE / NON APPLICABLE) | A    | 14           | CA         |                  |
 
 **<u>Légende</u>**
 
@@ -221,6 +192,8 @@ Un dictionnaire des données est une collection de métadonnées ou de référen
 | E = Élémentaire                                     | CA = Calculée        | ID = Identifiant (souligné) |
 | SIG = Signalétique                                  | SIT = Situationnelle | MVT = Mouvement             |
 | JJ/MM/AAAA hh:mm = jour, mois, année, heure, minute |                      |                             |
+
+**Conséquence d’une règle :** la valeur technique `BANNIR` de `conseq_Reg` correspond à la conséquence « interdiction » du mémoire : avant l’exécution, la transaction est bloquée et la cible inscrite automatiquement en liste noire ; après l’exécution (règle APRÈS, RG 18), la cible est inscrite pour ses transactions suivantes, sans revenir sur la transaction exécutée. `BLOQUER` correspond au blocage seul ; `ALERTER` produit une alerte sans bloquer (RG 17). L’alerte correspondante porte `conseq_Al` = `BANNISSEMENT`, `BLOCAGE` ou `ALERTE`. Les noms des énumérations ne sont pas modifiés.
 
 #### 5- Graphe de dépendances fonctionnelles (GDF)
 
@@ -260,13 +233,13 @@ Le MLD est la transformation du MCD en un modèle exploitable par un SGBD relati
 
 **TRANSACTION** (<u>ref_Trans</u>, nat_Trans, mont_Trans, dateH_Trans, numOrig_Trans, numDest_Trans, ident_Trans, statOp_Trans, verdict_Trans, score_Trans, \#code_Serv, \#code_Part, \#code_Pays)
 
-**REGLE_AML** (<u>code_Reg</u>, fam_Reg, int_Reg, perim_Reg, moment_Reg, period_Reg, nbMax_Reg, cumMax_Reg, montMax_Reg, serie_Reg, delai_Reg, cible_Reg, conseq_Reg, seuilSig_Reg, stat_Reg, \#code_Pays)
+**REGLE_AML** (<u>code_Reg</u>, fam_Reg, int_Reg, perim_Reg, moment_Reg, period_Reg, nbMax_Reg, cumMax_Reg, montMax_Reg, serie_Reg, delai_Reg, cible_Reg, conseq_Reg, seuilSig_Reg, stat_Reg, facteur_Reg, fenetre_Reg, histMin_Reg, \#code_Pays)
 
 **ACCUMULATION** (<u>num_Acc</u>, typeCib_Acc, valCib_Acc, perim_Acc, period_Acc, tranche_Acc, nbTrans_Acc, cumul_Acc, solde_Acc, serie_Acc, dateReinit_Acc, auteurReinit_Acc, motifReinit_Acc, \#code_Pays)
 
-**ALERTE** (<u>num_Al</u>, dateH_Al, conseq_Al, motif_Al, statTrait_Al, \#ref_Trans, \#code_Reg, \#num_LN)
+**ALERTE** (<u>num_Al</u>, dateH_Al, conseq_Al, motif_Al, statTrait_Al, \#num_LN)
 
-**LISTE_NOIRE** (<u>num_LN</u>, typeCib_LN, tel_LN, nom_LN, pren_LN, dateLieuN_LN, numPiece_LN, cause_LN, desc_LN, orig_LN, dateIns_LN, stat_LN, valLev_LN, \#code_Serv, \#code_Ag)
+**LISTE_NOIRE** (<u>num_LN</u>, typeCib_LN, tel_LN, nom_LN, pren_LN, dateLieuN_LN, numPiece_LN, cause_LN, desc_LN, orig_LN, dateIns_LN, stat_LN, valLev_LN, \#code_Ag)
 
 **IMPLIQUER** (<u>\#ref_Trans</u>, <u>\#code_Ag</u>, role_Imp)
 
@@ -280,9 +253,9 @@ Le MLD est la transformation du MCD en un modèle exploitable par un SGBD relati
 
 **VISER** (<u>\#code_Reg</u>, <u>\#code_Ag</u>)
 
-**COMPARER** (<u>\#code_Reg</u>, <u>\#num_Acc</u>)
-
 **Légende :** clé primaire soulignée ; **\#** = clé étrangère.
+
+**Écart assumé entre conception et implémentation :** au niveau physique, la table ALERTE garde en plus \#ref_Trans (transaction qui a produit l’alerte) et \#code_Reg (règle violée), pour la traçabilité d’une alerte, alors que le MCD ne relie l’alerte ni à la transaction ni à la règle (voir le MPD, tableau 24).
 
 ### IX. Le modèle physique des données (MPD)
 
@@ -528,10 +501,10 @@ Le MPD décrit l’implantation des tables sur le support de stockage : pour cha
 <p>Clé(s) étrangère(s) : code_Serv, code_Part, code_Pays</p>
 <p>Support : disque dur</p>
 <p>Accès : séquentiel indexé</p></td>
-<td colspan="2"><p>Taille : 265 octets</p>
+<td colspan="2"><p>Taille : 267 octets</p>
 <p>Nombre d’enregistrements : 10 000 000</p>
-<p>Volume : 2 650 000 000 octets</p>
-<p>soit 2,47 Go</p></td>
+<p>Volume : 2 670 000 000 octets</p>
+<p>soit 2,49 Go</p></td>
 </tr>
 <tr class="even">
 <td><strong>CODE</strong></td>
@@ -595,9 +568,9 @@ Le MPD décrit l’implantation des tables sur le support de stockage : pour cha
 </tr>
 <tr class="even">
 <td>score_Trans</td>
-<td>Score de risque (0 à 100)</td>
+<td>Score de risque (sans borne haute)</td>
 <td>N</td>
-<td>3</td>
+<td>5</td>
 </tr>
 <tr class="odd">
 <td>code_Serv</td>
@@ -636,10 +609,10 @@ Le MPD décrit l’implantation des tables sur le support de stockage : pour cha
 <p>Clé(s) étrangère(s) : code_Pays</p>
 <p>Support : disque dur</p>
 <p>Accès : séquentiel indexé</p></td>
-<td colspan="2"><p>Taille : 289 octets</p>
+<td colspan="2"><p>Taille : 300 octets</p>
 <p>Nombre d’enregistrements : 300</p>
-<p>Volume : 86 700 octets</p>
-<p>soit 84,67 Ko</p></td>
+<p>Volume : 90 000 octets</p>
+<p>soit 87,89 Ko</p></td>
 </tr>
 <tr class="even">
 <td><strong>CODE</strong></td>
@@ -721,7 +694,7 @@ Le MPD décrit l’implantation des tables sur le support de stockage : pour cha
 </tr>
 <tr class="odd">
 <td>conseq_Reg</td>
-<td>Conséquence (BLOQUER / BANNIR)</td>
+<td>Conséquence (ALERTER / BLOQUER / BANNIR)</td>
 <td>A</td>
 <td>7</td>
 </tr>
@@ -738,6 +711,24 @@ Le MPD décrit l’implantation des tables sur le support de stockage : pour cha
 <td>10</td>
 </tr>
 <tr class="even">
+<td>facteur_Reg</td>
+<td>Facteur d’écart toléré, en pourcentage de la moyenne (300 = × 3)</td>
+<td>N</td>
+<td>4</td>
+</tr>
+<tr class="odd">
+<td>fenetre_Reg</td>
+<td>Fenêtre du profil habituel (jours)</td>
+<td>N</td>
+<td>3</td>
+</tr>
+<tr class="even">
+<td>histMin_Reg</td>
+<td>Historique minimal du profil (transactions réussies)</td>
+<td>N</td>
+<td>4</td>
+</tr>
+<tr class="odd">
 <td>code_Pays</td>
 <td>Code du pays (ISO 3166-1)</td>
 <td>A</td>
@@ -862,6 +853,8 @@ Le MPD décrit l’implantation des tables sur le support de stockage : pour cha
 
 ***Tableau 24** : Table ALERTE*
 
+*Écart assumé entre conception et implémentation : ref_Trans et code_Reg ne viennent pas du MCD (l’alerte n’y est reliée qu’à la liste noire) ; ils sont gardés au niveau physique pour la traçabilité d’une alerte.*
+
 <table>
 <colgroup>
 <col style="width: 22%" />
@@ -901,7 +894,7 @@ Le MPD décrit l’implantation des tables sur le support de stockage : pour cha
 </tr>
 <tr class="odd">
 <td>conseq_Al</td>
-<td>Conséquence appliquée (BLOCAGE / BANNISSEMENT)</td>
+<td>Conséquence de l’alerte (ALERTE / BLOCAGE / BANNISSEMENT)</td>
 <td>A</td>
 <td>12</td>
 </tr>
@@ -951,13 +944,13 @@ Le MPD décrit l’implantation des tables sur le support de stockage : pour cha
 <tr class="odd">
 <td colspan="2"><p>Nom de la table : LISTE_NOIRE</p>
 <p>Clé primaire : num_LN</p>
-<p>Clé(s) étrangère(s) : code_Serv, code_Ag</p>
+<p>Clé(s) étrangère(s) : code_Ag</p>
 <p>Support : disque dur</p>
 <p>Accès : séquentiel indexé</p></td>
-<td colspan="2"><p>Taille : 705 octets</p>
+<td colspan="2"><p>Taille : 690 octets</p>
 <p>Nombre d’enregistrements : 50 000</p>
-<p>Volume : 35 250 000 octets</p>
-<p>soit 33,62 Mo</p></td>
+<p>Volume : 34 500 000 octets</p>
+<p>soit 32,90 Mo</p></td>
 </tr>
 <tr class="even">
 <td><strong>CODE</strong></td>
@@ -1044,12 +1037,6 @@ Le MPD décrit l’implantation des tables sur le support de stockage : pour cha
 <td>50</td>
 </tr>
 <tr class="even">
-<td>code_Serv</td>
-<td>Code du service</td>
-<td>AN</td>
-<td>15</td>
-</tr>
-<tr class="odd">
 <td>code_Ag</td>
 <td>Code de l’agence</td>
 <td>AN</td>
@@ -1170,10 +1157,10 @@ Le MPD décrit l’implantation des tables sur le support de stockage : pour cha
 <p>Clé(s) étrangère(s) : ref_Trans, code_Reg</p>
 <p>Support : disque dur</p>
 <p>Accès : séquentiel indexé</p></td>
-<td colspan="2"><p>Taille : 103 octets</p>
+<td colspan="2"><p>Taille : 109 octets</p>
 <p>Nombre d’enregistrements : 60 000 000</p>
-<p>Volume : 6 180 000 000 octets</p>
-<p>soit 5,76 Go</p></td>
+<p>Volume : 6 540 000 000 octets</p>
+<p>soit 6,09 Go</p></td>
 </tr>
 <tr class="even">
 <td><strong>CODE</strong></td>
@@ -1213,9 +1200,9 @@ Le MPD décrit l’implantation des tables sur le support de stockage : pour cha
 </tr>
 <tr class="even">
 <td>result_Eval</td>
-<td>Résultat de l’évaluation (CONFORME / VIOLÉE)</td>
+<td>Résultat de l’évaluation (CONFORME / VIOLÉE / NON APPLICABLE)</td>
 <td>A</td>
-<td>8</td>
+<td>14</td>
 </tr>
 </tbody>
 </table>
@@ -1346,51 +1333,9 @@ Le MPD décrit l’implantation des tables sur le support de stockage : pour cha
 </tbody>
 </table>
 
-***Tableau 32** : Table COMPARER*
-
-<table>
-<colgroup>
-<col style="width: 22%" />
-<col style="width: 48%" />
-<col style="width: 12%" />
-<col style="width: 17%" />
-</colgroup>
-<tbody>
-<tr class="odd">
-<td colspan="2"><p>Nom de la table : COMPARER</p>
-<p>Clé primaire : code_Reg, num_Acc</p>
-<p>Clé(s) étrangère(s) : code_Reg, num_Acc</p>
-<p>Support : disque dur</p>
-<p>Accès : séquentiel indexé</p></td>
-<td colspan="2"><p>Taille : 60 octets</p>
-<p>Nombre d’enregistrements : 5 000 000</p>
-<p>Volume : 300 000 000 octets</p>
-<p>soit 286,10 Mo</p></td>
-</tr>
-<tr class="even">
-<td><strong>CODE</strong></td>
-<td><strong>DÉSIGNATION</strong></td>
-<td><strong>TYPE</strong></td>
-<td><strong>LONGUEUR</strong></td>
-</tr>
-<tr class="odd">
-<td>code_Reg</td>
-<td>Code de la règle</td>
-<td>AN</td>
-<td>30</td>
-</tr>
-<tr class="even">
-<td>num_Acc</td>
-<td>Numéro du compteur</td>
-<td>AN</td>
-<td>30</td>
-</tr>
-</tbody>
-</table>
-
 #### Récapitulatif des volumes
 
-***Tableau 33** : Récapitulatif des volumes du MPD*
+***Tableau 32** : Récapitulatif des volumes du MPD*
 
 | **Table**         | **Taille (octets)** | **Enregistrements** | **Volume**   |
 |-------------------|---------------------|---------------------|--------------|
@@ -1398,21 +1343,20 @@ Le MPD décrit l’implantation des tables sur le support de stockage : pour cha
 | SERVICE           | 131                 | 50                  | 6,40 Ko      |
 | PARTENAIRE_RESEAU | 87                  | 200                 | 16,99 Ko     |
 | AGENCE            | 90                  | 10 000              | 878,91 Ko    |
-| TRANSACTION       | 265                 | 10 000 000          | 2,47 Go      |
-| REGLE_AML         | 289                 | 300                 | 84,67 Ko     |
+| TRANSACTION       | 267                 | 10 000 000          | 2,49 Go      |
+| REGLE_AML         | 300                 | 300                 | 87,89 Ko     |
 | ACCUMULATION      | 692                 | 5 000 000           | 3,22 Go      |
 | ALERTE            | 413                 | 500 000             | 196,93 Mo    |
-| LISTE_NOIRE       | 705                 | 50 000              | 33,62 Mo     |
+| LISTE_NOIRE       | 690                 | 50 000              | 32,90 Mo     |
 | IMPLIQUER         | 56                  | 15 000 000          | 801,09 Mo    |
 | ALIMENTER         | 70                  | 40 000 000          | 2,61 Go      |
-| EVALUER           | 103                 | 60 000 000          | 5,76 Go      |
+| EVALUER           | 109                 | 60 000 000          | 6,09 Go      |
 | CONCERNER         | 45                  | 1 000               | 43,95 Ko     |
 | ENCADRER          | 45                  | 600                 | 26,37 Ko     |
 | VISER             | 45                  | 1 500               | 65,92 Ko     |
-| COMPARER          | 60                  | 5 000 000           | 286,10 Mo    |
-| **TOTAL**         |                     | **135 563 670**     | **15,34 Go** |
+| **TOTAL**         |                     | **130 563 670**     | **15,42 Go** |
 
-Le volume total des données est d’environ 15,34 Go, auquel il faut ajouter les index et les journaux de PostgreSQL ; la configuration de stockage recommandée au chapitre IV (40 Go SSD) en tient compte.
+Le volume total des données est d’environ 15,42 Go, auquel il faut ajouter les index et les journaux de PostgreSQL ; la configuration de stockage recommandée au chapitre IV (40 Go SSD) en tient compte.
 
 ##### Conclusion partielle
 

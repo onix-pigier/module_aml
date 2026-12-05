@@ -20,6 +20,8 @@ export interface CumulPeriode {
 export interface CumulRegle {
   regle: string;
   periode: Periode;
+  /** Nature du plafond (ajout compatible du 05/12/2026) : NOMBRE (nbMax, en transactions) ou CUMUL (cumMax, en montant). */
+  mesure: 'NOMBRE' | 'CUMUL';
   cumul: number;
   maximum: number;
   reste: number;
@@ -37,7 +39,7 @@ export interface CumulsCible {
 /**
  * Consultation des cumuls d'une cible (BF9, scénario 14, format [validé] AGENTS.md §12) :
  * compteurs des tranches en cours (heure, jour, semaine, mois, heure du module) et, pour chaque
- * règle de cumul ou de nombre applicable à la cible, cumul, maximum, reste et taux.
+ * règle de cumul ou de nombre applicable à la cible, nature du plafond (`mesure`), cumul, maximum, reste et taux.
  * Les réservations provisoires sont comptées (elles sont dans les compteurs).
  */
 @Injectable()
@@ -79,15 +81,16 @@ export class CumulsService {
     for (const regle of await this.reglesApplicables(paysCode, typeCible, valeurCible)) {
       const periode = regle.periode!;
       const c = compteur(regle.perimetre, periode);
-      const mesures: [bigint, bigint | null][] = [
-        [c?.cumul ?? 0n, regle.cumulMax],
-        [BigInt(c?.nbTransactions ?? 0), regle.nbMax === null ? null : BigInt(regle.nbMax)],
+      const mesures: [CumulRegle['mesure'], bigint, bigint | null][] = [
+        ['CUMUL', c?.cumul ?? 0n, regle.cumulMax],
+        ['NOMBRE', BigInt(c?.nbTransactions ?? 0), regle.nbMax === null ? null : BigInt(regle.nbMax)],
       ];
-      for (const [valeur, maximum] of mesures) {
+      for (const [mesure, valeur, maximum] of mesures) {
         if (maximum === null) continue;
         regles.push({
           regle: regle.code,
           periode,
+          mesure,
           cumul: versNombre(valeur),
           maximum: versNombre(maximum),
           reste: versNombre(maximum > valeur ? maximum - valeur : 0n),

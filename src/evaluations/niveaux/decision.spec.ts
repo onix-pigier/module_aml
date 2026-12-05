@@ -1,4 +1,4 @@
-import { decider, laPlusConsommee, ordreRegles } from './decision.js';
+import { decider, estBloquante, laPlusConsommee, ordreRegles } from './decision.js';
 import type { Mesure, RegleMesurable, TypeMesure } from './mesures.js';
 
 function regle(code: string, seuilSignalement: number | null = null, famille: RegleMesurable['famille'] = 'INTERNE'): RegleMesurable {
@@ -177,6 +177,45 @@ describe('decider — cas limites', () => {
       expect(decider([mesure(CUMUL, 510_000n, 500_000n)], false).signalee).toBe(false);
       expect(decider([mesure(CUMUL, 450_000n, 500_000n)], true).signalee).toBe(false);
     });
+  });
+});
+
+describe('decider — règles ALERTER : alerte sans blocage (évolution du 04/12/2026)', () => {
+  const alerter = (code: string, seuilSignalement: number | null = null): RegleMesurable => ({ ...regle(code, seuilSignalement), consequence: 'ALERTER' });
+
+  it('mesure ALERTER violée à 150 % seule → AUTORISEE, score 150 (au-delà de 100), ELEVE, signalée', () => {
+    const d = decider([mesure(alerter('R_ALERTE'), 15_000n, 10_000n, 'MONTANT'), mesure(CUMUL, 15_000n, 500_000n)], false);
+    expect(d).toEqual({ verdict: 'AUTORISEE', score: 150, niveau: 'ELEVE', signalee: true });
+  });
+  it('mesure ALERTER violée sans taux (délai) → AUTORISEE, signalée, score des autres mesures', () => {
+    const d = decider([delai(alerter('R_DELAI_ALERTE'), true), mesure(CUMUL, 20_000n, 500_000n)], false);
+    expect(d).toEqual({ verdict: 'AUTORISEE', score: 4, niveau: 'FAIBLE', signalee: true });
+  });
+  it('mesure ALERTER conforme sous son seuil de signalement → non signalée', () => {
+    expect(decider([mesure(alerter('R_ALERTE', 80), 7_000n, 10_000n)], false)).toEqual({
+      verdict: 'AUTORISEE', score: 70, niveau: 'ELEVE', signalee: false,
+    });
+  });
+  it('ALERTER violée + BLOQUER violée → BLOQUEE, score = taux le plus élevé, ALERTER comprise', () => {
+    const d = decider([mesure(alerter('R_ALERTE'), 30_000n, 10_000n, 'MONTANT'), mesure(CUMUL, 600_000n, 500_000n)], false);
+    expect(d).toEqual({ verdict: 'BLOQUEE', score: 300, niveau: 'DEPASSE', signalee: false });
+  });
+  it('BANNIR violée → BLOQUEE (inchangé)', () => {
+    const d = decider([mesure({ ...INTERDICTION, consequence: 'BANNIR' }, 2_500_000n, 2_000_000n, 'MONTANT')], false);
+    expect(d.verdict).toBe('BLOQUEE');
+  });
+  it('partie listée → BLOQUEE même si seule une règle ALERTER est violée', () => {
+    expect(decider([mesure(alerter('R_ALERTE'), 15_000n, 10_000n, 'MONTANT')], true).verdict).toBe('BLOQUEE');
+  });
+  it('contrôle NON_APPLICABLE (écart sous l’historique minimal) : ni blocage, ni signalement, hors score', () => {
+    const na: Mesure = { ...mesure(alerter('R_ECART'), 2n, 3n), type: 'ECART', taux: null, violee: false, nonApplicable: true };
+    expect(decider([na, mesure(CUMUL, 20_000n, 500_000n)], false)).toEqual({ verdict: 'AUTORISEE', score: 4, niveau: 'FAIBLE', signalee: false });
+  });
+  it('estBloquante : violée et conséquence BLOQUER ou BANNIR seulement', () => {
+    expect(estBloquante(mesure(CUMUL, 600_000n, 500_000n))).toBe(true);
+    expect(estBloquante(mesure({ ...CUMUL, consequence: 'BANNIR' }, 600_000n, 500_000n))).toBe(true);
+    expect(estBloquante(mesure(alerter('R_ALERTE'), 600_000n, 500_000n))).toBe(false);
+    expect(estBloquante(mesure(CUMUL, 400_000n, 500_000n))).toBe(false);
   });
 });
 

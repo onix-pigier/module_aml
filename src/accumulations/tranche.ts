@@ -2,7 +2,7 @@ import type { Periode } from '../generated/prisma/enums.js';
 
 /**
  * Clé de tranche d'un compteur (docs/modele.md, tranche_Acc ; annexe 3).
- * Calculée sur l'heure du serveur en UTC (AGENTS.md §12 [proposé] : la Côte d'Ivoire
+ * Calculée sur l'heure du serveur en UTC (AGENTS.md §12 [validé — 05/12/2026] : la Côte d'Ivoire
  * et la Guinée sont en UTC+0) ; la `dateHeure` déclarée par le client ne choisit pas la tranche.
  *
  *   HEURE   2026112610   (AAAAMMJJhh)

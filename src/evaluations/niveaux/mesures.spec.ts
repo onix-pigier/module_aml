@@ -216,3 +216,47 @@ describe('mesurer — bornes', () => {
     });
   });
 });
+
+describe('mesurer — écart au profil habituel (évolution du 04/12/2026)', () => {
+  const R_ECART = regle({
+    code: 'R_ECART_PROFIL_DEMO', perimetre: 'PAYIN', periode: null, consequence: 'ALERTER', facteurProfil: 300, fenetreJours: 30, historiqueMin: 3,
+  });
+  const profil = (nb: number, somme: bigint) => ({ nb, somme });
+
+  it.each([0, 1, 2])('historique de %i transaction(s) < 3 → NON_APPLICABLE (valeur = historique, seuil = minimum, taux null)', (nb) => {
+    const m = une(mesurer(R_ECART, TEL, ctx({ montant: 1_000_000n, profil: profil(nb, BigInt(nb) * 20_000n) })));
+    expect(m).toMatchObject({ type: 'ECART', valeurMesuree: BigInt(nb), seuil: 3n, taux: null, violee: false, nonApplicable: true });
+  });
+
+  it('historique minimal atteint pile (3) → mesuré : seuil = 300 % de la moyenne 20 000 = 60 000', () => {
+    const p = profil(3, 60_000n);
+    expect(une(mesurer(R_ECART, TEL, ctx({ montant: 60_000n, profil: p })))).toEqual({
+      regle: R_ECART, cible: TEL, type: 'ECART', valeurMesuree: 60_000n, seuil: 60_000n, taux: 100, violee: false, profil: p,
+    });
+    expect(une(mesurer(R_ECART, TEL, ctx({ montant: 61_000n, profil: p })))).toMatchObject({ seuil: 60_000n, taux: 101, violee: true });
+  });
+
+  it('arrondi entier : somme 60 001, facteur 150, 3 transactions → seuil floor(30 000,5) = 30 000 ; 30 001 violé, 30 000 conforme', () => {
+    const r = { ...R_ECART, facteurProfil: 150 };
+    const p = profil(3, 60_001n);
+    expect(une(mesurer(r, TEL, ctx({ montant: 30_001n, profil: p })))).toMatchObject({ seuil: 30_000n, violee: true, taux: 100 });
+    expect(une(mesurer(r, TEL, ctx({ montant: 30_000n, profil: p })))).toMatchObject({ seuil: 30_000n, violee: false, taux: 100 });
+  });
+
+  it('pas de flottant : grands montants exacts (somme 3 × 999 999 999 999, facteur 9999)', () => {
+    const p = profil(3, 2_999_999_999_997n);
+    expect(une(mesurer({ ...R_ECART, facteurProfil: 9999 }, TEL, ctx({ montant: 1n, profil: p })))).toMatchObject({ seuil: 99_989_999_999_900n, violee: false });
+  });
+
+  it('profil absent pour une règle d’écart → erreur (jamais d’autorisation silencieuse)', () => {
+    expect(() => mesurer(R_ECART, TEL, ctx({ montant: 1n }))).toThrow('profil non mesuré');
+  });
+
+  it('règle d’écart incomplète → erreur', () => {
+    expect(() => mesurer({ ...R_ECART, historiqueMin: null }, TEL, ctx({ montant: 1n, profil: profil(3, 3n) }))).toThrow('incomplète');
+  });
+
+  it('règle sans écart : aucune mesure ÉCART, profil ignoré', () => {
+    expect(mesurer(R_CUMUL_JOUR_NUMERO, TEL, ctx({ montant: 1n, compteur: compteur(0, 0n), profil: profil(3, 3n) })).map((m) => m.type)).toEqual(['CUMUL']);
+  });
+});

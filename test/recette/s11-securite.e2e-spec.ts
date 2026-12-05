@@ -48,7 +48,7 @@ describe('Scénario 11 — Sécurité (sans clé, nature incohérente)', () => {
       ['ni numéro ni agence', { numeroOrigine: undefined }],
       ['agence inconnue', { agenceOrigine: 'AG_INCONNUE' }],
       ['agence inactive', { agenceOrigine: 'AG_TOTAL_99' }],
-      ['partenaire qui ne correspond pas à l’agence (RG 25)', { agenceOrigine: 'AG_TOTAL_01', partenaireCode: 'PART_B2B_01' }],
+      ['partenaire qui ne correspond pas à l’agence (APPARTENIR)', { agenceOrigine: 'AG_TOTAL_01', partenaireCode: 'PART_B2B_01' }],
       ['partenaire inconnu', { partenaireCode: 'PART_INCONNU' }],
       ['service inconnu', { serviceCode: 'SERVICE_INCONNU', natureOperation: 'CASHOUT' }],
       ['pays inconnu', { paysCode: 'ZZ' }],

@@ -29,8 +29,8 @@ export function formatTranche(periode: Periode, tranche: string): string {
 }
 
 /**
- * Un plafond de nombre (nbMax) se compte en transactions, un plafond de cumul (cumMax) en montant.
- * La réponse de l'API ne précise pas la nature du plafond : les plafonds de nombre du référentiel
- * restent très en dessous de 1 000, les plafonds de montant (XOF, GNF) très au-dessus.
+ * Valeur d'un plafond de règle (cumul, maximum ou reste) selon sa nature, donnée par l'API (`mesure`) :
+ * un plafond de nombre (nbMax) se compte en transactions, un plafond de cumul (cumMax) en montant.
  */
-export const estMontant = (maximum: number) => maximum >= 1000;
+export const formatPlafond = (valeur: number, mesure: 'NOMBRE' | 'CUMUL', devise: string) =>
+  mesure === 'CUMUL' ? formatMontant(valeur, devise) : formatNombre(valeur);

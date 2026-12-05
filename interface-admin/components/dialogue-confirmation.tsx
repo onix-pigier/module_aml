@@ -47,7 +47,6 @@ export function DialogueConfirmation({
         <h2 id="titre-confirmation" className="text-lg font-bold">
           Confirmer la réinitialisation
         </h2>
-        <p className="mt-1 text-sm text-slate-500">La réinitialisation lève un plafond : elle est réservée aux erreurs avérées.</p>
       </div>
       <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-2.5 px-6 py-5 text-sm">
         <dt className="text-slate-500">Cible</dt>

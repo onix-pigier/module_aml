@@ -11,7 +11,7 @@ export interface PaysActif {
 export class PaysService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Pays actifs et leur devise (RG 29, RG 37). */
+  /** Pays actifs et leur devise, qui exprime les seuils des règles et des transactions du pays. */
   listerActifs(): Promise<PaysActif[]> {
     return this.prisma.pays.findMany({
       where: { statut: 'ACTIF' },

@@ -31,7 +31,8 @@ describe('Confirmation après exécution', () => {
   it('REUSSIE : réservations CONFIRMEE, cumul conservé, réponse { reference, statutOperationnel, reservations }', async () => {
     const t = await autorisee();
     const res = await confirmer(t.reference, 'REUSSIE').expect(200);
-    expect(res.body).toEqual({ reference: t.reference, statutOperationnel: 'REUSSIE', reservations: 'CONFIRMEE' });
+    // Contrat étendu le 04/12/2026 : alertes des règles APRÈS (aucune ne s'applique ici).
+    expect(res.body).toEqual({ reference: t.reference, statutOperationnel: 'REUSSIE', reservations: 'CONFIRMEE', alertes: [] });
     expect(await etats(t.reference)).toEqual(['CONFIRMEE']);
     expect((await t.compteur()).cumul).toBe(50_000n);
     expect((await r.prisma.transaction.findUniqueOrThrow({ where: { reference: t.reference } })).statutOperationnel).toBe('REUSSIE');
@@ -40,7 +41,7 @@ describe('Confirmation après exécution', () => {
   it('ANNULEE : réservations libérées ; puis REUSSIE = 409 ; ANNULEE rejouée = même réponse', async () => {
     const t = await autorisee();
     const premiere = await confirmer(t.reference, 'ANNULEE').expect(200);
-    expect(premiere.body).toEqual({ reference: t.reference, statutOperationnel: 'ANNULEE', reservations: 'LIBEREE' });
+    expect(premiere.body).toEqual({ reference: t.reference, statutOperationnel: 'ANNULEE', reservations: 'LIBEREE', alertes: [] });
     await confirmer(t.reference, 'REUSSIE').expect(409);
     await confirmer(t.reference, 'ECHOUEE').expect(409);
     expect((await confirmer(t.reference, 'ANNULEE').expect(200)).body).toEqual(premiere.body);

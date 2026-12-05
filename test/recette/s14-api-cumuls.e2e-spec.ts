@@ -40,6 +40,7 @@ describe('Scénario 14 — API de cumuls par période', () => {
     expect(res.body.regles).toContainEqual({
       regle: 'R_CUMUL_JOUR_NUMERO',
       periode: 'JOUR',
+      mesure: 'CUMUL',
       cumul: 220_000,
       maximum: 500_000,
       reste: 280_000,

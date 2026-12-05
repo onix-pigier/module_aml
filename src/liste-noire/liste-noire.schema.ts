@@ -4,7 +4,6 @@ import { identiteSchema } from '../evaluations/demande.schema.js';
 const commun = {
   cause: z.string().trim().min(1).max(100), // cause_LN
   description: z.string().trim().min(1).max(200).optional(),
-  serviceCode: z.string().trim().min(1).max(15).optional(), // absent : tous services (RG 33)
 };
 
 /** Inscription manuelle (POST /aml/v1/liste-noire) : une cible par inscription, selon son type. */
