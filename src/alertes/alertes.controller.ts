@@ -2,12 +2,12 @@ import { Controller, Get, Query } from '@nestjs/common';
 import { Utilisateur } from '../auth/utilisateur.decorator.js';
 import { filtreAlertesSchema, filtreSignaleesSchema, type FiltreAlertes, type FiltreSignalees } from './alertes.schema.js';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
-import { Reponses, UtilisateurConformite } from '../documentation/openapi.js';
+import { Reponses, UtilisateurExploitation } from '../documentation/openapi.js';
 import { AlertesService, type AlerteConsultee, type TransactionSignalee } from './alertes.service.js';
 
-/** Routes de consultation du service conformité : clé d'API + x-utilisateur. */
+/** Routes de consultation d’exploitation : clé d'API + x-utilisateur. */
 @ApiTags('Alertes')
-@UtilisateurConformite()
+@UtilisateurExploitation()
 @Controller('aml/v1')
 export class AlertesController {
   constructor(private readonly alertes: AlertesService) {}

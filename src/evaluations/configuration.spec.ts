@@ -64,6 +64,23 @@ describe('anomaliesDeRegles — vérification de configuration au démarrage', (
     expect(anomaliesDeRegles([regle({ ...APRES, seuilSignalement: 80 })])).toEqual(['R_TEST : une règle APRES n’a pas de seuil de signalement']);
   });
 
+  it('règle APRÈS sans aucune mesure → signalée (acceptée par la base, jamais appliquée)', () => {
+    expect(anomaliesDeRegles([regle({ ...APRES, cumulMax: null })])).toEqual(['R_TEST : une règle APRES sans nombre ni cumul maximal n’est jamais appliquée']);
+  });
+
+  it.each([
+    ['cumul maximal', { cumulMax: 500_000n }],
+    ['nombre maximal', { cumulMax: null, nbMax: 5 }],
+    ['montant maximal', { cumulMax: null, periode: null, montantMax: 100_000n }],
+    ['délai', { cumulMax: null, periode: null, delaiSecondes: 10 }],
+  ])('règle AVANT à mesure (%s) sans cible → signalée (elle ferait échouer les évaluations)', (_nom, surcharge) => {
+    expect(anomaliesDeRegles([regle({ ...surcharge, cible: null })])).toEqual(['R_TEST : une règle à mesure a une cible']);
+  });
+
+  it('règle APRÈS à mesure sans cible → signalée (elle ferait échouer les confirmations)', () => {
+    expect(anomaliesDeRegles([regle({ ...APRES, cible: null })])).toEqual(['R_TEST : une règle à mesure a une cible']);
+  });
+
   it('écart incomplet → signalé', () => {
     expect(anomaliesDeRegles([regle({ ...ECART, historiqueMin: null })])).toEqual([
       'R_TEST : facteur, fenêtre et historique minimal se renseignent ensemble',
@@ -75,7 +92,8 @@ describe('anomaliesDeRegles — vérification de configuration au démarrage', (
     [{ facteurProfil: 10_000 }, 'facteur hors de 101 à 9999 (pourcentage entier)'],
     [{ fenetreJours: 0 }, 'fenêtre hors de 1 à 366 jours'],
     [{ fenetreJours: 367 }, 'fenêtre hors de 1 à 366 jours'],
-    [{ historiqueMin: 0 }, 'historique minimal inférieur à 1'],
+    [{ historiqueMin: 0 }, 'historique minimal hors de 1 à 9999'],
+    [{ historiqueMin: 10_000 }, 'historique minimal hors de 1 à 9999'],
     [{ cible: 'AGENCE' as const }, 'une règle d’écart cible un téléphone'],
     [{ periode: 'JOUR' as const }, 'une règle d’écart n’a ni autre mesure ni période'],
     [{ nbMax: 5 }, 'une règle d’écart n’a ni autre mesure ni période'],

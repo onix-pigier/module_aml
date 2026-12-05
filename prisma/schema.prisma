@@ -81,7 +81,7 @@ enum TypeCible {
 enum ConsequenceRegle {
   BLOQUER
   BANNIR // « interdiction » du mémoire : blocage + inscription automatique en liste noire
-  ALERTER // alerte sans blocage (RG 17 modifiée, évolution du 04/12/2026)
+  ALERTER // alerte sans blocage (évolution du 04/12/2026)
 }
 
 enum ConsequenceAlerte {
@@ -90,7 +90,7 @@ enum ConsequenceAlerte {
   ALERTE // règle ALERTER violée : la transaction n'est pas bloquée
 }
 
-// [proposé] valeurs non fixées par le mémoire
+// [validé — 30/11/2026] valeurs non fixées par le mémoire (AGENTS.md §5) ; la V1 crée en NOUVELLE
 enum StatutTraitement {
   NOUVELLE
   EN_COURS

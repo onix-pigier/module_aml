@@ -546,5 +546,5 @@ function cleTexte(typeCible: string, valeur: string, perimetre: string, periode:
   return [typeCible, valeur, perimetre, periode, tranche].join('|');
 }
 
-/** Règle technique de liste noire d'un pays (alerte rattachée à une règle au niveau physique) : active, sans cible, code préfixé R_LISTE_NOIRE. */
-const CRITERE_REGLE_LISTE_NOIRE = { statut: 'ACTIF', cible: null, code: { startsWith: 'R_LISTE_NOIRE' } } as const;
+/** Règle technique de liste noire d'un pays (alerte rattachée à une règle au niveau physique) : active, contrôlée avant l'exécution, sans cible, code préfixé R_LISTE_NOIRE. */
+const CRITERE_REGLE_LISTE_NOIRE = { statut: 'ACTIF', moment: 'AVANT', cible: null, code: { startsWith: 'R_LISTE_NOIRE' } } as const;

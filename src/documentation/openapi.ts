@@ -24,8 +24,8 @@ export function Reponses(succes: { status: 200 | 201; description: string }, ...
   );
 }
 
-/** Routes du service conformité : nom de l'utilisateur, enregistré comme auteur (AGENTS.md §12). */
-export const UtilisateurConformite = () =>
+/** Routes d’exploitation : nom de l’utilisateur, enregistré comme auteur (AGENTS.md §12). */
+export const UtilisateurExploitation = () =>
   ApiHeader({
     name: 'x-utilisateur',
     required: true,

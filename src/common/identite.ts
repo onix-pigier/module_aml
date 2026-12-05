@@ -12,7 +12,7 @@ export function normaliserNom(valeur: string): string {
 }
 
 /**
- * Normalisation d'un numéro de pièce [proposé] : NFKD, majuscules, lettres et chiffres uniquement
+ * Normalisation d'un numéro de pièce [validé — 05/12/2026] : NFKD, majuscules, lettres et chiffres uniquement
  * (espaces, tirets et points retirés). Ex. « ci 0012-345 » → CI0012345.
  */
 export function normaliserPiece(valeur: string): string {

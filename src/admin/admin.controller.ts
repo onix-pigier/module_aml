@@ -80,7 +80,7 @@ function politique(html: string): string {
 const ENTETES = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
 
 /**
- * Interface /admin du service conformité (docs/api.md chap. V) : application Next.js exportée en
+ * Interface /admin d’exploitation (docs/api.md chap. V) : application Next.js exportée en
  * fichiers statiques, servie à la même origine que l'API. Les fichiers sont publics (aucune donnée) ;
  * la page appelle uniquement les routes existantes de l'API avec la clé d'API et le nom de l'utilisateur.
  */

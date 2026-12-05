@@ -4,8 +4,8 @@ import type { Request } from 'express';
 const LONGUEUR_MAX = 50; // auteurReinit_Acc : 50 caractères (levée : 23, voir ListeNoireService)
 
 /**
- * Nom de l'utilisateur du service conformité (AGENTS.md §12, [validé]) : en-tête `x-utilisateur`,
- * obligatoire sur les routes du service conformité ; absent ou vide = 400. Enregistré comme auteur.
+ * Nom de l'utilisateur (outil d'exploitation, AGENTS.md §12, [validé]) : en-tête `x-utilisateur`,
+ * obligatoire sur les routes d'exploitation ; absent ou vide = 400. Enregistré comme auteur.
  * S'exécute après le guard x-api-key : une clé invalide donne toujours 401 d'abord.
  */
 export const Utilisateur = createParamDecorator((_data: unknown, ctx: ExecutionContext): string => {

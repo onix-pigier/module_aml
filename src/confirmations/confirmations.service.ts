@@ -9,7 +9,7 @@ import { PrismaService, type Tx } from '../prisma/prisma.service.js';
 import type { Confirmation } from './confirmation.schema.js';
 
 /**
- * Réponse 200 d'une confirmation [proposé] : dérivée de l'état final (alertes relues dans ALERTE),
+ * Réponse 200 d'une confirmation [validé — 04/12/2026, annexe 4] : dérivée de l'état final (alertes relues dans ALERTE),
  * donc identique au rejeu. `alertes` : alertes des règles APRÈS (vide pour ECHOUEE ou ANNULEE).
  */
 export interface ReponseConfirmation {
@@ -49,6 +49,9 @@ interface Preparation {
  * propre ligne, l'expiration ne touche pas TRANSACTION) : pas d'interblocage.
  * Tout ou rien : une erreur à l'étape 3 annule aussi la confirmation des cumuls (500 / 503, statut
  * EN_ATTENTE, réservations PROVISOIRE) ; la plateforme rejoue la confirmation.
+ * Préparation hors verrou : si la transaction n'y était pas encore visible EN_ATTENTE (confirmation
+ * envoyée avant la fin de l'évaluation) mais que la transition réussit ensuite, les règles APRÈS n'ont
+ * pas été préparées : erreur (500, rien n'est confirmé), jamais une confirmation sans elles.
  */
 @Injectable()
 export class ConfirmationsService {
@@ -80,8 +83,9 @@ export class ConfirmationsService {
       }
 
       if (statut === 'REUSSIE') {
+        if (!preparation) throw new Error('Confirmation REUSSIE d’une transaction encore invisible à la préparation des règles APRÈS : à rejouer');
         await this.accumulations.confirmer(tx, reference);
-        if (preparation) await this.appliquerReglesApres(tx, preparation);
+        if (preparation.regles.length > 0) await this.appliquerReglesApres(tx, preparation);
       } else {
         await this.accumulations.liberer(tx, reference);
       }
@@ -90,9 +94,10 @@ export class ConfirmationsService {
   }
 
   /**
-   * Contexte d'une transaction encore à confirmer et ses règles APRÈS applicables ; null s'il n'y a
-   * rien à appliquer (transaction inconnue, déjà traitée, bloquée, ou aucune règle APRÈS applicable).
-   * La décision finale reste celle de la transition conditionnelle, dans la transaction SQL.
+   * Contexte d'une transaction encore à confirmer et ses règles APRÈS applicables (liste vide : aucune) ;
+   * null si la transaction n'est pas vue EN_ATTENTE et AUTORISEE (inconnue, déjà traitée, bloquée, ou
+   * pas encore validée). La décision finale reste celle de la transition conditionnelle, dans la
+   * transaction SQL ; une transition réussie après une préparation null est une erreur (voir plus haut).
    */
   private async preparer(reference: string): Promise<Preparation | null> {
     const t = await this.prisma.transaction.findUnique({
@@ -114,7 +119,6 @@ export class ConfirmationsService {
       include: { concerner: true, viser: true, encadrer: true },
     });
     const regles = reglesApplicables(contexte, reglesDuPays, 'APRES');
-    if (regles.length === 0) return null;
     return {
       reference,
       paysCode: t.paysCode,
@@ -133,7 +137,11 @@ export class ConfirmationsService {
    * après l'évaluation, par exemple une règle PARTENAIRE) : contrôle NON_APPLICABLE.
    */
   private async appliquerReglesApres(tx: Tx, p: Preparation): Promise<void> {
-    const compteurs = await this.accumulations.partsConfirmees(tx, p.reference);
+    // Seuls les compteurs visés par les règles (cible, périmètre, période) sont relus.
+    const visees = p.regles.flatMap((regle) =>
+      regle.periode === null ? [] : ciblesDe(regle, p.contexte).map((c) => ({ typeCible: c.typeCible, valeurCible: c.valeur, perimetre: regle.perimetre, periode: regle.periode! })),
+    );
+    const compteurs = await this.accumulations.partsConfirmees(tx, p.reference, visees);
     const instant = this.horloge.maintenant();
     const mesures: Mesure[] = [];
     for (const regle of p.regles) {

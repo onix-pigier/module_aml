@@ -130,8 +130,8 @@ const REGLES: Regle[] = [
     // Démonstration d'une règle APRÈS ALERTER (scénario 18) : VISER AG_TOTAL_05 l'isole des autres scénarios.
     code: 'R_CUMUL_CONFIRME_DEMO', pays: 'CI', famille: 'INTERNE',
     intitule: 'Un numéro ne doit pas dépasser 200 000 F de retraits confirmés par jour',
-    perimetre: 'TOUS', moment: 'APRES', periode: 'JOUR', cumulMax: 200_000, cible: 'TELEPHONE',
-    consequence: 'ALERTER', seuilSig: null, services: TOUS_SERVICES, agences: ['AG_TOTAL_05'],
+    perimetre: 'PAYIN', moment: 'APRES', periode: 'JOUR', cumulMax: 200_000, cible: 'TELEPHONE',
+    consequence: 'ALERTER', seuilSig: null, services: ['MTN_CASHOUT', 'ORANGE_CASHOUT'], agences: ['AG_TOTAL_05'],
   },
   {
     // Démonstration d'une règle APRÈS BANNIR (scénario 19) : VISER AG_TOTAL_06.

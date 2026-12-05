@@ -6,7 +6,7 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'Module AML — Administration des accumulateurs',
-  description: 'Consultation des cumuls et réinitialisation tracée des accumulateurs (service conformité).',
+  description: 'Consultation des cumuls et réinitialisation tracée des accumulateurs (exploitation).',
   robots: { index: false, follow: false },
 };
 

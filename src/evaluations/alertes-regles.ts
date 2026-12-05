@@ -33,7 +33,7 @@ export const LIBELLE_MESURE: Record<Mesure['type'], string> = {
  * Une alerte par règle violée et par cible (§6), dans l'ordre des mesures. Conséquence BANNIR : la
  * cible est inscrite en liste noire (TELEPHONE ou AGENCE), plus l'identité déclarée si elle est
  * fournie (§12) ; une cible PARTENAIRE ne peut pas l'être (alerte seule, journalisée). Conséquence
- * ALERTER : alerte ALERTE, sans blocage ni inscription (RG 17 modifiée). `apresExecution` (règles APRÈS) :
+ * ALERTER : alerte ALERTE, sans blocage ni inscription (alerte sans blocage). `apresExecution` (règles APRÈS) :
  * l'opération est déjà exécutée, une alerte n'est donc jamais BLOCAGE.
  * Toutes les cibles à bannir (et l'identité déclarée) sont verrouillées en une fois, clés triées,
  * avant toute inscription : deux opérations qui bannissent les mêmes cibles dans un ordre différent
@@ -72,8 +72,8 @@ export async function creerAlertes(
     const alerte = await tx.alerte.create({
       data: {
         // Après l'exécution (règles APRÈS), rien n'est bloqué : jamais d'alerte BLOCAGE. Le seul cas d'une
-        // règle BANNIR sans inscription (cible PARTENAIRE) est refusé par la base depuis la RG 18
-        // (regle_bannir_sans_partenaire) : défense en profondeur.
+        // règle BANNIR sans inscription (cible PARTENAIRE) est refusé par la base (un partenaire
+        // n'est jamais inscrit en liste noire : regle_bannir_sans_partenaire) : défense en profondeur.
         consequence: listeNoire ? 'BANNISSEMENT' : m.regle.consequence === 'ALERTER' || apresExecution ? 'ALERTE' : 'BLOCAGE',
         motif,
         transactionRef: reference,

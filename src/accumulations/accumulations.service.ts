@@ -16,6 +16,9 @@ export interface Compteur extends CleCompteur {
   solde: bigint;
 }
 
+/** Compteur visé par une règle APRÈS (la tranche est celle de l'évaluation, lue dans ALIMENTER). */
+export type CompteurVise = Pick<CleCompteur, 'typeCible' | 'valeurCible' | 'perimetre' | 'periode'>;
+
 export interface ResultatConfirmation {
   /** Réservations PROVISOIRE passées à CONFIRMEE (compteurs inchangés). */
   confirmees: number;
@@ -190,9 +193,13 @@ export class AccumulationsService {
    * somme des confirmations postérieures, cohérent avec la remise à zéro du confirmé. Seules les
    * réservations PROVISOIRE sont relues (index (num_Acc, etat_Res), peu de lignes grâce au TTL).
    * À appeler sous le verrou de ces compteurs (après `confirmer`, même transaction SQL) : la
-   * transaction elle-même y est donc déjà CONFIRMEE. Une ligne par compteur, tranche de l'évaluation.
+   * transaction elle-même y est donc déjà CONFIRMEE. Une ligne par compteur visé (cible, périmètre,
+   * période) parmi ceux de la transaction, tranche de l'évaluation : les réservations PROVISOIRE des
+   * autres compteurs ne sont pas relues.
    */
-  async partsConfirmees(tx: Tx, reference: string): Promise<Compteur[]> {
+  async partsConfirmees(tx: Tx, reference: string, visees: readonly CompteurVise[]): Promise<Compteur[]> {
+    if (visees.length === 0) return [];
+    const cles = Prisma.join(visees.map((v) => Prisma.sql`(${v.typeCible}, ${v.valeurCible}, ${v.perimetre}, ${v.periode})`));
     return tx.$queryRaw<Compteur[]>`
       SELECT acc."num_Acc" AS numero, acc."code_Pays"::text AS "paysCode", acc."typeCib_Acc"::text AS "typeCible",
         acc."valCib_Acc" AS "valeurCible", acc."perim_Acc"::text AS perimetre, acc."period_Acc"::text AS periode,
@@ -208,6 +215,7 @@ export class AccumulationsService {
         WHERE a2."num_Acc" = acc."num_Acc" AND a2."etat_Res" = 'PROVISOIRE'
       ) p ON true
       WHERE a."ref_Trans" = ${reference}
+        AND (acc."typeCib_Acc"::text, acc."valCib_Acc", acc."perim_Acc"::text, acc."period_Acc"::text) IN (${cles})
       ORDER BY acc."num_Acc"`;
   }
 

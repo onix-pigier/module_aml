@@ -13,7 +13,7 @@ export interface Decision {
 }
 
 /**
- * RG 17 (modifiée le 04/12/2026) :
+ * Décision (règle de décision modifiée le 04/12/2026, conséquence ALERTER) :
  * - BLOQUEE dès qu'une mesure d'une règle BLOQUER ou BANNIR est violée, ou qu'une partie est en
  *   liste noire (niveau 2). Une mesure violée d'une règle ALERTER ne bloque pas : elle produit une
  *   alerte (conséquence ALERTE) et rend la transaction signalée.

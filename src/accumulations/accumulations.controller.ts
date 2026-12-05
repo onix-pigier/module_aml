@@ -5,13 +5,13 @@ import { AccumulationsService, type ResultatExpiration } from './accumulations.s
 import { CumulsService, type CumulsCible } from './cumuls.service.js';
 import { reinitialisationSchema, type Reinitialisation } from './reinitialisation.schema.js';
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
-import { Reponses, UtilisateurConformite } from '../documentation/openapi.js';
+import { Reponses, UtilisateurExploitation } from '../documentation/openapi.js';
 import { ReinitialisationService, type ReponseReinitialisation } from './reinitialisation.service.js';
 
 const TYPES_CIBLE: readonly TypeCible[] = ['TELEPHONE', 'AGENCE', 'PARTENAIRE'];
 
 @ApiTags('Accumulations')
-@UtilisateurConformite()
+@UtilisateurExploitation()
 @Controller('aml/v1/accumulations')
 export class AccumulationsController {
   constructor(
@@ -19,7 +19,7 @@ export class AccumulationsController {
     private readonly reinitialisations: ReinitialisationService,
   ) {}
 
-  /** BF9, scénario 16 — route du service conformité : motif obligatoire (422), aperçu sans `confirmer: true`. */
+  /** BF9, scénario 16 — route d’exploitation : motif obligatoire (422), aperçu sans `confirmer: true`. */
   @Post('reinitialisation')
   @HttpCode(200)
   @ApiOperation({ summary: 'Réinitialiser les accumulateurs', description: 'Motif obligatoire ; sans confirmer: true, aperçu avant / après seulement. Le confirmé est remis à zéro, les réservations provisoires restent comptées. Auteur = x-utilisateur.' })
@@ -31,7 +31,7 @@ export class AccumulationsController {
     return this.reinitialisations.reinitialiser(utilisateur, corps);
   }
 
-  /** BF9 — route du service conformité : clé d'API + x-utilisateur. */
+  /** BF9 — route d’exploitation : clé d'API + x-utilisateur. */
   @Get('cumuls')
   @ApiOperation({ summary: "Cumuls d'une cible et reste avant plafond", description: 'Heure, jour, semaine, mois × PAYIN / PAYOUT / TOUS ; une entrée par plafond de règle active.' })
   @ApiQuery({ name: 'paysCode', example: 'CI' })
