@@ -1,6 +1,6 @@
 # Stack, outils et bibliothèques
 
-Inventaire du projet au 01/12/2026, versions effectivement installées (`npm ls`). Pour chaque élément : à quoi il sert **ici**, et où le voir dans le dépôt. Les choix sont fixés par [AGENTS.md](../AGENTS.md) §3 : toute nouvelle dépendance doit répondre à un besoin validé.
+Inventaire du projet au 05/12/2026, versions effectivement installées (`npm ls`). Pour chaque élément : à quoi il sert **ici**, et où le voir dans le dépôt. Les choix sont fixés par [AGENTS.md](../AGENTS.md) §3 : toute nouvelle dépendance doit répondre à un besoin validé.
 
 ## Vue d'ensemble
 
@@ -45,7 +45,7 @@ Une seule application déployable : l'API NestJS sert aussi la documentation (`/
 
 | Bibliothèque / outil | Version | Utilité dans le projet |
 |---|---|---|
-| **PostgreSQL 16** | 16 | Base unique : tables du MLD du mémoire (9 entités, 7 associations), contraintes `CHECK` (compteurs jamais négatifs, cible de liste noire renseignée, montant positif), verrous de ligne `FOR NO KEY UPDATE` sur les compteurs et verrous consultatifs (`pg_advisory_xact_lock`) sur la liste noire pour la concurrence (scénario 12). Lancée par `docker-compose.yml` (port 5436). |
+| **PostgreSQL 16** | 16 | Base unique : tables du MLD du mémoire (9 entités ; 14 associations, dont 6 composites en tables : IMPLIQUER, ALIMENTER, EVALUER, CONCERNER, ENCADRER, VISER), contraintes `CHECK` (compteurs jamais négatifs, cible de liste noire renseignée, montant positif), verrous de ligne `FOR NO KEY UPDATE` sur les compteurs et verrous consultatifs (`pg_advisory_xact_lock`) sur la liste noire pour la concurrence (scénario 12). Lancée par `docker-compose.yml` (port 5436). |
 | `prisma` (CLI) | 7.10 | Migrations (`prisma/migrations/`, une par évolution du schéma), génération du client, seed du référentiel et des règles (`prisma/seed.ts`). Configuration : `prisma.config.ts`. |
 | `@prisma/client` | 7.10 | Client typé généré depuis `prisma/schema.prisma` (traduction directe du MLD, noms du MPD conservés par `@map`) dans `src/generated/prisma` (non versionné : `npx prisma generate`). |
 | `@prisma/adapter-pg` | 7.10 | Pilote : Prisma passe par `pg` (pool de connexions réglé dans `src/prisma/prisma.service.ts`). |
@@ -62,13 +62,13 @@ Particularités : montants en entiers (`BigInt`, jamais de flottant) ; transacti
 
 Écrit à la main, sans bibliothèque : normalisation de l'identité (`src/common/identite.ts`, NFKD, majuscules), calcul des taux en entiers (`src/common/taux.ts`), décision et score (`src/evaluations/niveaux/decision.ts`), découpage des tranches horaire, journalière, hebdomadaire et mensuelle (`src/accumulations/tranche.ts`), empreinte SHA-256 de l'idempotence (`node:crypto`).
 
-## 5. Interface `/admin` (service conformité)
+## 5. Interface `/admin` (exploitation)
 
 Application séparée dans `interface-admin/`, avec son propre `package.json`. `npm run build:admin` l'exporte en fichiers statiques que l'API sert sous `/admin`.
 
 | Bibliothèque | Version | Utilité dans le projet |
 |---|---|---|
-| `next` | 16.4 | Construction de l'interface (App Router) et export statique (`output: 'export'`, `basePath: '/admin'`). En développement (`npm --prefix interface-admin run dev`, port 3001), relaie les appels `/aml/v1/*` vers l'API. |
+| `next` | 16.4 | Construction de l'interface (App Router) et export statique (`output: 'export'`, `basePath: '/admin'`). En développement (`npm run dev:admin`, port 3001), relaie les appels `/aml/v1/*` vers l'API. |
 | `react`, `react-dom` | 19.3 | Composants de l'écran : identification, cible, cumuls par période et par règle, réinitialisation, dialogue de confirmation, résultat avant / après (`interface-admin/components/`). |
 | `tailwindcss`, `@tailwindcss/postcss` | 4.3 | Styles ; thème inspiré de l'identité InTouch, avec le bleu `#2e52c7` (`interface-admin/app/globals.css`). |
 | `@fontsource-variable/hanken-grotesk`, `@fontsource/raleway` | 5.3 | Polices hébergées avec l'application : aucune requête vers Google Fonts, compatible avec la politique de sécurité du contenu (CSP) stricte de `/admin`. |
@@ -77,7 +77,7 @@ Application séparée dans `interface-admin/`, avec son propre `package.json`. `
 
 | Bibliothèque | Version | Utilité dans le projet |
 |---|---|---|
-| `vitest` | 4.1 | Lanceur de tests. `npm test` : tests unitaires (`src/**/*.spec.ts`, sans base). `npm run test:e2e` : les 16 scénarios du mémoire (`test/recette/`), les annexes 1 à 3 rejouées à l'identique, et les tests d'intégration (`test/integration/` : concurrence, liste noire, configuration, suivi), sur la base dédiée `aml_test`. |
+| `vitest` | 4.1 | Lanceur de tests. `npm test` : tests unitaires (`src/**/*.spec.ts`, sans base). `npm run test:e2e` : les 19 scénarios du mémoire (`test/recette/`, dont l'écart au profil habituel et les règles APRÈS), les annexes 1 à 3 rejouées à l'identique, et les tests d'intégration (`test/integration/` : concurrence, liste noire, profil, règles APRÈS, configuration, suivi), sur la base dédiée `aml_test`. |
 | `@vitest/coverage-v8` | 4.1 | Couverture de code (`npm run test:cov`). |
 | `@nestjs/testing` | 12.6 | Démarre l'application complète dans les tests, avec une horloge simulée (`test/recette/support/app.ts`). |
 | `supertest` | 7.3 | Envoie les requêtes HTTP aux routes dans les tests, comme le ferait une plateforme. |
@@ -90,7 +90,7 @@ Application séparée dans `interface-admin/`, avec son propre `package.json`. `
 | `prettier` | 3.10 | Mise en forme (`npm run format`). |
 | `@types/node`, `@types/express`, `@types/pg`, `@types/supertest` | — | Types TypeScript des bibliothèques JavaScript. |
 | `dotenv` | 18.0 | Charge `.env` pour la CLI Prisma (`prisma.config.ts`). |
-| `@nestjs/cli`, `@nestjs/schematics` | 12.0 | Compilation et lancement (`nest build`, `nest start --watch`). |
+| `@nestjs/cli`, `@nestjs/schematics` | 12.0 | Compilation et lancement (`nest build` ; `npm run dev` = `nest start --watch` ; `npm run dev:full` lance l'API et l'interface ensemble). |
 | `source-map-support` | 0.5 | Piles d'erreurs pointant vers le TypeScript d'origine. |
 
 ## 8. Conteneurs, intégration continue, performance
@@ -117,13 +117,13 @@ Mode d'emploi : [tests-manuels.md](tests-manuels.md).
 | Élément | Utilité |
 |---|---|
 | **Agents du projet** (`.claude/agents/`) | `architect` (analyse et arbitrages avant une évolution), `backend-developer` (implémentation), `code-reviewer` (revue indépendante), `database-specialist` (schéma, migrations, verrous, index), `test-engineer` (tests et couverture). Tous lisent AGENTS.md et `docs/` comme seules références. |
-| **Skills** (`.claude/skills/`) | Guides de méthode : NestJS (`nestjs*`), Prisma (`prisma-*`), tests (`e2e-testing-patterns`, `test-driven-development`), débogage (`systematic-debugging`). |
+| **Skills** (`.claude/skills/`) | Guides de méthode : NestJS (`nestjs`, `nestjs-auth`, `nestjs-feature`, `nestjs-production`, `nestjs-testing`), Prisma (`prisma-cli`, `prisma-client-api`), tests (`test-driven-development`), débogage (`systematic-debugging`). |
 | **AGENTS.md** | Consignes du projet : sources de vérité, décisions validées et proposées, règles de travail. |
 
 ## 11. Maintenance et sécurité des dépendances
 
 - `npm audit` à 0 à la racine et dans `interface-admin/`.
-- Surcharge npm d'`effect` (3.22.5) pour corriger une faille sans quitter Prisma 7 ; à retirer quand Prisma 7.x l'embarquera (AGENTS.md §3).
+- Surcharges npm pour corriger des failles que les dernières versions des outils figent encore : `effect` 3.22.5 (via Prisma 7, sans quitter Prisma 7) et `minimatch` 11.0.10 (via la CLI NestJS). À retirer dès que ces outils embarquent la correction (AGENTS.md §3).
 - Statistiques d'usage de `@scarf/scarf` (installé avec Swagger) désactivées (`scarfSettings`).
 - Retirés car hors stack : `@nestjs/observe` (suivi des performances envoyé à un service externe), `@nestjs/mau`, script `nest deploy`.
 - Prisma reste en 7.x : la version 8 proposée par la CLI est une préversion majeure.

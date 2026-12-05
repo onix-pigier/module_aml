@@ -13,22 +13,35 @@ export interface Decision {
 }
 
 /**
- * - BLOQUEE dès qu'une mesure est violée (RG 39) ou qu'une partie est en liste noire (niveau 2).
- * - Score : autorisée = taux le plus élevé (0 sans mesure chiffrée) ; bloquée = max(taux le plus élevé, 100).
- * - niveau : DEPASSE ⇔ BLOQUEE ; sinon FAIBLE (< 50) ou ELEVE (50 à 100).
- * - signalée : autorisée et au moins une mesure chiffrée atteint le seuil de signalement de sa règle.
+ * Décision (règle de décision modifiée le 04/12/2026, conséquence ALERTER) :
+ * - BLOQUEE dès qu'une mesure d'une règle BLOQUER ou BANNIR est violée, ou qu'une partie est en
+ *   liste noire (niveau 2). Une mesure violée d'une règle ALERTER ne bloque pas : elle produit une
+ *   alerte (conséquence ALERTE) et rend la transaction signalée.
+ * - Score = taux le plus élevé parmi toutes les mesures, règles ALERTER comprises (0 sans mesure
+ *   chiffrée) ; bloquée = max(taux le plus élevé, 100). Une transaction autorisée peut donc dépasser
+ *   100 (règle ALERTER violée).
+ * - niveau : DEPASSE ⇔ BLOQUEE ; sinon FAIBLE (< 50) ou ELEVE (≥ 50, sans borne haute).
+ * - signalée : autorisée et (une mesure chiffrée atteint le seuil de signalement de sa règle, ou
+ *   une mesure d'une règle ALERTER est violée).
  */
 export function decider(mesures: readonly Mesure[], partieListee: boolean): Decision {
   const tauxMax = mesures.reduce((max, m) => (m.taux !== null && m.taux > max ? m.taux : max), 0);
-  if (partieListee || mesures.some((m) => m.violee)) {
+  if (partieListee || mesures.some(estBloquante)) {
     return { verdict: 'BLOQUEE', score: Math.max(tauxMax, 100), niveau: 'DEPASSE', signalee: false };
   }
   return {
     verdict: 'AUTORISEE',
     score: tauxMax,
     niveau: tauxMax < 50 ? 'FAIBLE' : 'ELEVE',
-    signalee: mesures.some((m) => m.taux !== null && m.regle.seuilSignalement !== null && m.taux >= m.regle.seuilSignalement),
+    signalee: mesures.some(
+      (m) => (m.violee && m.regle.consequence === 'ALERTER') || (m.taux !== null && m.regle.seuilSignalement !== null && m.taux >= m.regle.seuilSignalement),
+    ),
   };
+}
+
+/** Mesure violée d'une règle qui bloque (BLOQUER ou BANNIR) ; une règle ALERTER ne bloque jamais. */
+export function estBloquante(m: Mesure): boolean {
+  return m.violee && m.regle.consequence !== 'ALERTER';
 }
 
 /**

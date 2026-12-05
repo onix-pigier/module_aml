@@ -27,7 +27,7 @@ export interface TransactionSignalee {
   statutOperationnel: StatutOperationnel;
 }
 
-/** Suivi du service conformité (BF7, BF11) : alertes et transactions autorisées signalées, plus récentes d'abord. */
+/** Suivi d’exploitation (BF7, BF11) : alertes et transactions autorisées signalées, plus récentes d'abord. */
 @Injectable()
 export class AlertesService {
   constructor(private readonly prisma: PrismaService) {}
@@ -58,7 +58,7 @@ export class AlertesService {
   }
 
   /**
-   * Transactions autorisées et signalées (seuil de signalement d'une règle atteint, AGENTS.md §7).
+   * Transactions autorisées et signalées (seuil de signalement d’une règle atteint ou règle ALERTER violée, AGENTS.md §7).
    * Le drapeau est lu dans la réponse figée (reponse_Trans) : pas de colonne ajoutée au MLD.
    */
   async signalees(filtre: FiltreSignalees): Promise<TransactionSignalee[]> {

@@ -18,17 +18,17 @@ La documentation est générée automatiquement à partir du code et publiée à
 |-------------|-----------------------------------------------|------------------------------------------------------------------------------------|
 | POST        | /aml/v1/evaluations                           | Avant la transaction : verdict, score, motifs et réservation provisoire des cumuls |
 | POST        | /aml/v1/evaluations/simulation                | Même contrôle, sans rien enregistrer                                               |
-| POST        | /aml/v1/evaluations/{reference}/confirm       | Après la transaction : REUSSIE confirme les cumuls, ECHOUEE ou ANNULEE les libère  |
+| POST        | /aml/v1/evaluations/{reference}/confirm       | Après la transaction : REUSSIE confirme les cumuls et applique les règles APRÈS, ECHOUEE ou ANNULEE les libère |
 | GET         | /aml/v1/transactions/{reference}              | Rejouer la réponse d’une évaluation                                                |
 | POST        | /aml/v1/reservations/expirer                  | Libérer les réservations jamais confirmées (tâche planifiée)                       |
 | GET / POST  | /aml/v1/liste-noire                           | Lister ou inscrire manuellement une cible                                          |
 | POST        | /aml/v1/liste-noire/{numero}/levee/demande    | Levée, étape 1 (demandeur)                                                         |
 | POST        | /aml/v1/liste-noire/{numero}/levee/validation | Levée, étape 2 (validateur distinct du demandeur)                                  |
-| GET         | /aml/v1/alertes                               | Alertes destinées au service conformité                                            |
+| GET         | /aml/v1/alertes                               | Alertes (filtres statut et agence)                                                 |
 | GET         | /aml/v1/accumulations/cumuls                  | Cumuls d’une cible par heure, jour, semaine et mois, et reste avant chaque plafond |
 | POST        | /aml/v1/accumulations/reinitialisation        | Réinitialiser des accumulateurs (motif obligatoire, auteur tracé)                  |
 | GET         | /aml/v1/pays                                  | Pays actifs et leur devise                                                         |
-| GET         | /aml/v1/transactions-signalees                | Transactions autorisées mais proches des plafonds                                  |
+| GET         | /aml/v1/transactions-signalees                | Transactions signalées (proches d’un plafond ou ayant violé une règle ALERTER)     |
 
 ***Figure 12** : Documentation interactive de l’API (Swagger)*
 
@@ -44,7 +44,7 @@ Un retrait de 120 000 F est conforme à toutes les règles. Le score de risque v
 
 #### 2- Transaction bloquée
 
-Un dépôt (CASHIN) de 450 000 F dépasse le maximum de 300 000 F fixé pour un PAYOUT. Le module répond BLOQUÉE avec le motif (règle, valeur mesurée, seuil, taux de 150 %) et génère une alerte de blocage pour le service conformité.
+Un dépôt (CASHIN) de 450 000 F dépasse le maximum de 300 000 F fixé pour un PAYOUT. Le module répond BLOQUÉE avec le motif (règle, valeur mesurée, seuil, taux de 150 %) et génère une alerte de blocage.
 
 ***Figure 14** : Réponse du module pour une transaction bloquée*
 
@@ -56,11 +56,11 @@ La route POST /aml/v1/evaluations/simulation applique exactement le même contr�
 
 ### V. Interface d’administration des accumulateurs
 
-L’interface, accessible à l’adresse /admin, s’adresse au service conformité. Elle s’appuie sur les mêmes API que les plateformes et exige la clé d’API et le nom de l’utilisateur, qui est enregistré comme auteur des réinitialisations.
+L’interface, accessible à l’adresse /admin, est un outil d’exploitation : elle n’ajoute pas d’acteur au module, dont le seul acteur est la plateforme de paiement. Elle s’appuie sur les mêmes API que les plateformes et exige la clé d’API et le nom de l’utilisateur, qui est enregistré comme auteur des réinitialisations.
 
 #### 1- Consultation des cumuls par période
 
-Pour un pays et une cible (téléphone, agence ou partenaire), l’écran affiche les cumuls de l’heure, du jour, de la semaine et du mois en cours, puis, pour chaque règle, le cumul actuel, le maximum, le reste et le taux de consommation du plafond.
+Pour un pays et une cible (téléphone, agence ou partenaire), l’écran affiche les cumuls de l’heure, du jour, de la semaine et du mois en cours, puis, pour chaque règle, la nature du plafond (nombre de transactions ou montant cumulé), le cumul actuel, le maximum, le reste et le taux de consommation du plafond. Les règles contrôlées après l’exécution (APRÈS) n’y figurent pas : elles mesurent la part confirmée des cumuls, alors que le cumul affiché comprend les réservations provisoires.
 
 ***Figure 16** : Consultation des cumuls d’un numéro par période*
 
@@ -84,7 +84,7 @@ C’est le point le plus sensible du module : si deux retraits arrivent au même
 
 #### 2- Mesures, verdict et score
 
-Chaque règle applicable produit une ou plusieurs mesures (montant, nombre, cumul, répétition, délai). Une seule mesure violée suffit à bloquer ; le score est le taux de consommation le plus élevé, au moins 100 quand la transaction est bloquée.
+Chaque règle applicable produit une ou plusieurs mesures (montant, nombre, cumul, écart au montant habituel, répétition, délai). Une seule mesure violée d’une règle BLOQUER ou BANNIR suffit à bloquer ; une règle ALERTER alerte sans bloquer. Le score est le taux de consommation le plus élevé, au moins 100 quand la transaction est bloquée ; il peut dépasser 100 pour une transaction autorisée (RG 17).
 
 ***Figure 20** : Calcul des mesures, du verdict et du score*
 
@@ -278,15 +278,44 @@ Après l’exécution, la plateforme transmet sa réponse à la route POST /aml/
 </tbody>
 </table>
 
-Les valeurs possibles sont REUSSIE (les cumuls réservés sont confirmés), ECHOUEE ou ANNULEE (la réservation est libérée).
+Les valeurs possibles sont REUSSIE (les cumuls réservés sont confirmés, puis les règles APRÈS sont appliquées sur les cumuls confirmés), ECHOUEE ou ANNULEE (la réservation est libérée).
+
+Réponse HTTP 200 (rejeu réel de la confirmation REUSSIE d’une transaction du scénario 18 : la règle APRÈS R_CUMUL_CONFIRME_DEMO est franchie, une alerte est produite). Le même statut rejoué rend la même réponse ; pour ECHOUEE ou ANNULEE, alertes est vide.
+
+<table>
+<colgroup>
+<col style="width: 100%" />
+</colgroup>
+<tbody>
+<tr class="odd">
+<td><blockquote>
+<p>{</p>
+<p>    "reference": "REC-0003",</p>
+<p>    "statutOperationnel": "REUSSIE",</p>
+<p>    "reservations": "CONFIRMEE",</p>
+<p>    "alertes": [</p>
+<p>        {</p>
+<p>            "numero": "cmxa54k6w000053ijyg51w56s",</p>
+<p>            "consequence": "ALERTE",</p>
+<p>            "motif": "[R_CUMUL_CONFIRME_DEMO] Un numéro ne doit pas dépasser 200 000 F de retraits confirmés par jour — TELEPHONE +2250700000001 — Montant cumulé : 240000 pour un maximum de 200000",</p>
+<p>            "listeNoire": null</p>
+<p>        }</p>
+<p>    ]</p>
+<p>}</p>
+</blockquote></td>
+</tr>
+</tbody>
+</table>
 
 ***Tableau 37** : Codes de réponse de l’API*
 
 | **Code**  | **Signification**                                                                                               |
 |-----------|-----------------------------------------------------------------------------------------------------------------|
 | 200       | Évaluation rendue : transaction autorisée ou bloquée (le verdict est dans la réponse)                           |
+| 201       | Inscription manuelle en liste noire créée (POST /aml/v1/liste-noire)                                            |
 | 400       | Requête mal formée (champ manquant ou de mauvais type)                                                          |
 | 401       | Clé d’API absente ou invalide                                                                                   |
+| 404       | Référence inconnue (rejeu d’une évaluation, confirmation d’une transaction)                                     |
 | 409       | Conflit d’idempotence (même clé, contenu différent) ou de statut                                                |
 | 422       | Donnée métier invalide (pays inactif, devise incohérente, nature incompatible avec le service, agence inconnue) |
 | 500 / 503 | Erreur interne ou base indisponible, sans verdict : jamais une autorisation implicite                           |

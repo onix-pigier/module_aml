@@ -7,7 +7,7 @@ export interface ControleReponse {
   regle: string;
   famille: string;
   intitule: string;
-  resultat: 'CONFORME' | 'VIOLEE';
+  resultat: 'CONFORME' | 'VIOLEE' | 'NON_APPLICABLE';
   valeurMesuree: number | null;
   seuil: number | null;
   taux: number | null;

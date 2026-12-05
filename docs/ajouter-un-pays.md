@@ -1,12 +1,12 @@
 # Ajouter un pays
 
-Le module est multi-pays sans modification du code : chaque pays a sa devise et ses propres règles AML, en base (RG 27 à 37). Ajouter un pays, par exemple le Ghana (devise GHS), revient à insérer des lignes dans le référentiel.
+Le module est multi-pays sans modification du code : chaque pays a sa devise et ses propres règles AML, en base (RG 11 à 13 et RG 15). Ajouter un pays, par exemple le Ghana (devise GHS), revient à insérer des lignes dans le référentiel.
 
 ## Ce qu'il faut créer
 
-1. **Le pays et sa devise** : tous les plafonds de ses règles sont exprimés dans cette devise (RG 29). Une transaction de ce pays déclarée dans une autre devise est refusée (422, RG 37).
-2. **La règle technique de liste noire** `R_LISTE_NOIRE_<pays>` : obligatoire (RG 22). Sans elle, l'API signale au démarrage une erreur qui nomme le pays, et une partie listée de ce pays reçoit une erreur 500 sans verdict, jamais une autorisation. Les autres pays continuent de fonctionner.
-3. **Les règles AML du pays**, avec leurs plafonds dans la devise du pays et les services concernés (CONCERNER). Un pays jugé plus risqué reçoit des règles plus strictes : plafonds plus bas, délai plus long, conséquence `BANNIR` plus tôt.
+1. **Le pays et sa devise** : tous les plafonds de ses règles sont exprimés dans cette devise (RG 12). Une transaction de ce pays déclarée dans une autre devise est refusée (422, RG 15).
+2. **La règle technique de liste noire** `R_LISTE_NOIRE_<pays>` : obligatoire (écart assumé « alerte rattachée à une règle au niveau physique » : toute alerte porte une règle, y compris l'alerte d'une partie listée). Sans elle, l'API signale au démarrage une erreur qui nomme le pays, et une partie listée de ce pays reçoit une erreur 500 sans verdict, jamais une autorisation. Les autres pays continuent de fonctionner.
+3. **Les règles AML du pays**, avec leurs plafonds dans la devise du pays et les services concernés (CONCERNER). Un pays jugé plus risqué reçoit des règles plus strictes : plafonds plus bas, délai plus long, conséquence `BANNIR` plus tôt. La base refuse une règle incohérente (contraintes de `regle_aml`) : règle APRÈS de conséquence `BLOQUER` ou sans période, règle APRÈS qui mesure autre chose que le nombre ou le cumul, règle `BANNIR` ciblant un partenaire, règle d'écart incomplète (RG 17 à 19).
 
 Les services, partenaires et agences sont communs ; la liste noire aussi (un numéro listé est bloqué dans tous les pays).
 
@@ -28,7 +28,7 @@ SELECT 'R_CUMUL_JOUR_GH', "code_Serv" FROM service WHERE "stat_Serv" = 'ACTIF';
 COMMIT;
 ```
 
-Puis redémarrer l'API : aucune erreur « RG 22 » ne doit apparaître dans le journal de démarrage. Le pays apparaît dans `GET /aml/v1/pays` et dans l'interface `/admin`.
+Puis redémarrer l'API : aucune erreur « Pays actifs sans règle technique de liste noire » ne doit apparaître dans le journal de démarrage. Le pays apparaît dans `GET /aml/v1/pays` et dans l'interface `/admin`.
 
 ## Résultat (essai du 30/11/2026)
 
@@ -44,5 +44,5 @@ Le même montant de 1 000 ne pèse pas pareil selon la devise du pays :
 ## Limites de la V1
 
 - **Montants entiers** dans l'unité de la devise : les devises à centimes (USD, EUR, GBP, QAR, INR…) ne peuvent pas déclarer 10,50 (400). Voir [evolutions.md](evolutions.md).
-- **Une transaction, un pays** (RG 27) : le risque d'un pays de destination n'est pas évalué. Voir [evolutions.md](evolutions.md).
+- **Une transaction, un pays** (RG 11) : le risque d'un pays de destination n'est pas évalué. Voir [evolutions.md](evolutions.md).
 - Le numéro national est lu dans le pays de la transaction ; un numéro étranger se déclare au format international (`+1…`, `+233…`).

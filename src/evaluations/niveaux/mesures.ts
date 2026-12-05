@@ -3,7 +3,7 @@ import { taux } from '../../common/taux.js';
 
 /** Niveau 3 — mesures d'une règle pour une cible (AGENTS.md §6 niveau 3, §7, §12). Fonctions pures. */
 
-export type TypeMesure = 'MONTANT' | 'NOMBRE' | 'CUMUL' | 'SERIE' | 'DELAI';
+export type TypeMesure = 'MONTANT' | 'NOMBRE' | 'CUMUL' | 'SERIE' | 'DELAI' | 'ECART';
 
 export interface RegleMesurable {
   code: string;
@@ -19,6 +19,18 @@ export interface RegleMesurable {
   cible: TypeCible | null;
   consequence: ConsequenceRegle;
   seuilSignalement: number | null;
+  /** Règle d'écart : pourcentage entier du montant moyen (300 = ×3) ; null : règle sans écart. */
+  facteurProfil?: number | null;
+  /** Règle d'écart : fenêtre glissante du profil, en jours. */
+  fenetreJours?: number | null;
+  /** Règle d'écart : transactions réussies minimales ; en dessous, contrôle NON_APPLICABLE. */
+  historiqueMin?: number | null;
+}
+
+/** Profil habituel d'un numéro : transactions REUSSIE de la fenêtre, transaction courante exclue. */
+export interface Profil {
+  nb: number;
+  somme: bigint;
 }
 
 export interface CibleMesuree {
@@ -37,6 +49,8 @@ export interface ContexteMesure {
   serie: number | null;
   /** Heure de la dernière transaction autorisée et non libérée du numéro dans le pays ; null si aucune. */
   derniereOperation: Date | null;
+  /** Profil habituel de la cible (règle d'écart) ; null si la règle n'en a pas besoin. */
+  profil?: Profil | null;
 }
 
 export interface Mesure {
@@ -45,15 +59,23 @@ export interface Mesure {
   type: TypeMesure;
   valeurMesuree: bigint | null;
   seuil: bigint | null;
-  /** floor(valeur × 100 / seuil) ; null pour le délai minimal. */
+  /** floor(valeur × 100 / seuil) ; null pour le délai minimal et pour un contrôle non applicable. */
   taux: number | null;
   violee: boolean;
+  /** Contrôle sans objet (règle d'écart sous l'historique minimal) : ni blocage, ni alerte. */
+  nonApplicable?: boolean;
+  /** Profil utilisé par une mesure d'écart (motif explicable). */
+  profil?: Profil;
 }
 
 /**
- * Mesures d'une règle pour une cible, dans l'ordre : montant, nombre, cumul, série, délai.
+ * Mesures d'une règle pour une cible, dans l'ordre : montant, nombre, cumul, série, délai, écart.
  * Valeur mesurée = transaction courante incluse. Violation sur les valeurs exactes : valeur > seuil
  * (5/5 autorisé). Délai : violation si écart < délai (écart égal autorisé ; écart négatif = violation).
+ * Écart au profil (évolution du 04/12/2026) : sous `historiqueMin` transactions réussies, contrôle
+ * NON_APPLICABLE (valeur = taille de l'historique, seuil = historique minimal, taux null) ; sinon
+ * seuil = floor(facteur × somme / (100 × nb)), violation si montant > seuil (calcul entier : exact,
+ * le montant étant entier), taux = floor(montant × 100 / seuil).
  * Lève une erreur si une donnée nécessaire manque (configuration incohérente → refus, jamais d'autorisation).
  */
 export function mesurer(regle: RegleMesurable, cible: CibleMesuree, ctx: ContexteMesure): Mesure[] {
@@ -84,6 +106,20 @@ export function mesurer(regle: RegleMesurable, cible: CibleMesuree, ctx: Context
         taux: null,
         violee: ecartMs < regle.delaiSecondes * 1000,
       });
+    }
+  }
+  if (regle.facteurProfil != null) {
+    if (regle.historiqueMin == null || regle.fenetreJours == null) throw new Error(`${regle.code} : règle d'écart incomplète`);
+    const profil = ctx.profil;
+    if (profil == null) throw new Error(`${regle.code} : profil non mesuré`);
+    if (profil.nb < regle.historiqueMin) {
+      mesures.push({
+        regle, cible, type: 'ECART', valeurMesuree: BigInt(profil.nb), seuil: BigInt(regle.historiqueMin), taux: null,
+        violee: false, nonApplicable: true, profil,
+      });
+    } else {
+      const seuil = (BigInt(regle.facteurProfil) * profil.somme) / (100n * BigInt(profil.nb));
+      mesures.push({ regle, cible, type: 'ECART', valeurMesuree: ctx.montant, seuil, taux: taux(ctx.montant, seuil), violee: ctx.montant > seuil, profil });
     }
   }
   return mesures;

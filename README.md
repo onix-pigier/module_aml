@@ -26,24 +26,43 @@ docker compose up -d
 npm ci && npx prisma generate && npx prisma migrate deploy && npx prisma db seed
 ```
 
+Pour servir l'interface `/admin` exportée par l'API sur le port 3000 :
+
 ```bash
 npm run build:admin
 ```
 
-### 2. Lancer l'API
+### 2. Lancer
+
+API seule, recompilée à chaque modification :
 
 ```bash
-npm run start:dev
+npm run dev
 ```
 
-`start:dev` recompile à chaque modification ; `npm run dev` lance une seule fois. Version compilée, comme en production : `npm run build` puis `npm run start:prod`.
+Interface avec rechargement à chaud, dans un second terminal :
+
+```bash
+npm run dev:admin
+```
+
+Ou les deux serveurs ensemble :
+
+```bash
+npm run dev:full
+```
+
+Version compilée, comme en production : `npm run build` puis `npm run start:prod`.
 
 | Adresse | Contenu |
 |---|---|
 | `http://localhost:3000/aml/v1/…` | API (en-tête `x-api-key`) |
 | `http://localhost:3000/docs` | Documentation OpenAPI (Swagger), bouton *Authorize* pour essayer les routes |
 | `http://localhost:3000/docs-json` | Document OpenAPI à importer dans Postman ou Insomnia |
-| `http://localhost:3000/admin` | Interface du service conformité (Next.js, export statique) |
+| `http://localhost:3000/admin` | Interface d'exploitation exportée (après `npm run build:admin`) |
+| `http://localhost:3001/admin` | Interface d'exploitation en développement, avec rechargement à chaud |
+
+En développement, ouvrez `http://localhost:3001/admin` : les appels sont relayés vers l'API du port 3000 et les modifications de `interface-admin/` sont prises en compte automatiquement. Le port 3000 sert l'export statique ; il faut relancer `npm run build:admin` puis l'API pour actualiser cette version.
 
 Vérification rapide (remplacer la clé) :
 
@@ -52,8 +71,6 @@ curl -s http://localhost:3000/aml/v1/pays -H 'x-api-key: VOTRE_CLE'
 ```
 
 Attendu : la Côte d'Ivoire (XOF) et la Guinée (GNF).
-
-Pour travailler sur l'interface avec rechargement à chaud : `npm --prefix interface-admin run dev` (port 3001, appels relayés vers l'API du port 3000), puis `http://localhost:3001/admin`.
 
 ### 3. Après chaque `git pull`
 
@@ -65,10 +82,10 @@ Prisma 7 ne régénère plus le client automatiquement (`src/generated/prisma`, 
 
 ### 4. Repartir de données vierges
 
-Les scores dépendent des transactions déjà évaluées (cumuls, délai minimal). Pour rejouer les exemples de [docs/tests-manuels.md](docs/tests-manuels.md) depuis zéro, vider les données transactionnelles (le référentiel et les règles restent) :
+Les scores dépendent des transactions déjà évaluées (cumuls, délai minimal, profil habituel). Pour rejouer les exemples de [docs/tests-manuels.md](docs/tests-manuels.md) depuis zéro, vider les données transactionnelles (le référentiel et les règles restent) :
 
 ```bash
-docker exec aml-pg16 psql -U aml -d aml -c 'TRUNCATE TABLE alerte, evaluer, alimenter, impliquer, comparer, accumulation, liste_noire, "transaction"'
+docker exec aml-pg16 psql -U aml -d aml -c 'TRUNCATE TABLE alerte, evaluer, alimenter, impliquer, accumulation, liste_noire, "transaction"'
 ```
 
 ## Tester
@@ -87,4 +104,4 @@ npm test
 npm run test:e2e
 ```
 
-`npm test` lance les tests unitaires (sans base). `npm run test:e2e` lance la recette des 16 scénarios du mémoire et les tests d'intégration. Elle exige PostgreSQL démarré (`docker compose up -d`) et l'interface construite (`npm run build:admin`). Elle crée et utilise sa propre base `aml_test` : la base `aml` n'est jamais touchée. GitHub Actions la rejoue à chaque push. Mesures de latence : [docs/performance.md](docs/performance.md).
+`npm test` lance les tests unitaires (sans base). `npm run test:e2e` lance la recette des 19 scénarios du mémoire (et les annexes 1 à 3) et les tests d'intégration. Elle exige PostgreSQL démarré (`docker compose up -d`) et l'interface construite (`npm run build:admin`). Elle crée et utilise sa propre base `aml_test` : la base `aml` n'est jamais touchée. GitHub Actions la rejoue à chaque push. Mesures de latence : [docs/performance.md](docs/performance.md).

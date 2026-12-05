@@ -9,7 +9,7 @@ Dans toute la suite, **la clé d'API est la valeur de `API_KEYS` du fichier `.en
 1. *Import* → *Link* → `http://localhost:3000/docs-json` → *Import* : une collection « Module AML InTouch » est créée, avec les routes groupées par domaine et un exemple de corps pour chaque requête.
 2. Ouvrir la collection → onglet *Variables* : mettre `baseUrl` à `http://localhost:3000` (la créer si elle n'existe pas), puis *Save*.
 3. Onglet *Authorization* de la collection : type *API Key*, *Key* = `x-api-key`, *Value* = votre clé, *Add to* = *Header*, puis *Save*. Chaque requête hérite de cette authentification (*Inherit auth from parent*).
-4. Routes du service conformité (cumuls, réinitialisation, liste noire, alertes, transactions signalées) : renseigner l'en-tête `x-utilisateur` proposé par la requête (votre nom, enregistré comme auteur). Absent = 400.
+4. Routes d'exploitation (cumuls, réinitialisation, liste noire, alertes, transactions signalées) : renseigner l'en-tête `x-utilisateur` proposé par la requête (votre nom, enregistré comme auteur). Absent = 400.
 5. Envoyer *Évaluer une transaction avant exécution* : l'exemple fourni (paiement marchand de 15 000 F) répond `AUTORISEE`, score 10. Changer `reference` et `cleIdempotence` à chaque nouvel essai ; sinon, c'est le rejeu de l'idempotence.
 
 ## Insomnia
@@ -17,11 +17,11 @@ Dans toute la suite, **la clé d'API est la valeur de `API_KEYS` du fichier `.en
 1. *Create* → *Import* → *URL* → `http://localhost:3000/docs-json` : un document de conception et sa collection de requêtes sont créés.
 2. Environnement (*Base Environment*) : mettre `base_url` à `http://localhost:3000` (le créer si besoin).
 3. Dossier racine de la collection → *Auth* : *API Key*, *Key* = `x-api-key`, *Value* = votre clé, *Add to* = *Header*. Sinon, ajouter l'en-tête `x-api-key` à chaque requête.
-4. Routes du service conformité : en-tête `x-utilisateur` (votre nom).
+4. Routes d'exploitation : en-tête `x-utilisateur` (votre nom).
 
 ## Navigateur (Swagger)
 
-`http://localhost:3000/docs` → *Authorize* → coller la clé → *Try it out* sur chaque route. L'en-tête `x-utilisateur` est proposé dans le formulaire des routes du service conformité.
+`http://localhost:3000/docs` → *Authorize* → coller la clé → *Try it out* sur chaque route. L'en-tête `x-utilisateur` est proposé dans le formulaire des routes d'exploitation.
 
 ## curl
 
@@ -69,7 +69,7 @@ Attendu : 409.
 curl -s -X POST "$BASE/evaluations/TRX-001/confirm" -H "x-api-key: $CLE" -H 'content-type: application/json' -d '{"statut":"REUSSIE"}'
 ```
 
-Attendu : `{"reference":"TRX-001","statutOperationnel":"REUSSIE","reservations":"CONFIRMEE"}`. `ECHOUEE` ou `ANNULEE` libère au contraire la réservation (scénario 8).
+Attendu : `{"reference":"TRX-001","statutOperationnel":"REUSSIE","reservations":"CONFIRMEE","alertes":[]}`. `alertes` contient les alertes des règles APRÈS franchies à cette confirmation (scénarios 18 et 19, annexe 4) ; `ECHOUEE` ou `ANNULEE` libère au contraire la réservation (scénario 8), sans règle APRÈS. Une erreur (500 ou 503) n'enregistre rien : rejouer la confirmation.
 
 ### Évaluation bloquée (scénario 4)
 
@@ -89,7 +89,7 @@ Même corps que l'évaluation, sur `/evaluations/simulation` : verdict rendu (ic
 curl -s -X POST "$BASE/evaluations/simulation" -H "x-api-key: $CLE" -H 'content-type: application/json' -d '{"reference":"SIMU-1","cleIdempotence":"SIMU-1","serviceCode":"WAVE_PAIEMENT","paysCode":"CI","natureOperation":"PAIEMENT_MARCHAND","montant":15000,"dateHeure":"2026-11-30T10:17:00Z","numeroOrigine":"0505998866"}'
 ```
 
-### Service conformité
+### Routes d'exploitation
 
 ```bash
 U='x-utilisateur: agent.alice'
@@ -147,7 +147,7 @@ curl -s -X POST "$BASE/reservations/expirer" -H "x-api-key: $CLE"
 |---|---|
 | Sans en-tête `x-api-key` | 401 |
 | Corps vide ou montant non entier | 400 |
-| Route du service conformité sans `x-utilisateur` | 400 |
+| Route d'exploitation sans `x-utilisateur` | 400 |
 | `"devise":"XOF"` avec `"paysCode":"GN"`, ou `CASHIN` avec `MTN_CASHOUT` | 422 |
 | Même clé d'idempotence, contenu différent | 409 |
 | Référence inconnue | 404 |

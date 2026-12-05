@@ -1,6 +1,6 @@
 import { ConflictException, Injectable, Logger, NotFoundException, type OnApplicationBootstrap, UnprocessableEntityException } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
-import type { Agence, ListeNoire, TypeCible, TypeService } from '../generated/prisma/client.js';
+import type { Agence, ListeNoire, TypeService } from '../generated/prisma/client.js';
 import { AccumulationsService, type Compteur } from '../accumulations/accumulations.service.js';
 import { clesCompteurs, type CibleCompteur } from '../accumulations/compteurs.js';
 import { cleTranche } from '../accumulations/tranche.js';
@@ -8,12 +8,14 @@ import { Horloge } from '../common/horloge.js';
 import { dateFrancaise, normaliserNom, normaliserPiece } from '../common/identite.js';
 import { versNombre } from '../common/taux.js';
 import { normaliserTelephone } from '../common/telephone.js';
-import { inscriptionCouvrante, verrouillerCibles, type CibleInscription } from '../liste-noire/inscriptions.js';
 import { PrismaService, type Tx } from '../prisma/prisma.service.js';
+import { creerAlertes, grouper, ligneEvaluer, tronquer, type IdentiteNormalisee } from './alertes-regles.js';
+import { anomaliesDeRegles } from './configuration.js';
 import type { DemandeEvaluation } from './demande.schema.js';
 import { empreinteDemande } from './empreinte.js';
-import { decider, laPlusConsommee, ordreRegles, type Decision } from './niveaux/decision.js';
-import { mesurer, type CibleMesuree, type Mesure, type RegleMesurable } from './niveaux/mesures.js';
+import { ciblesDe, reglesApplicables, uniques, type RegleChargee } from './niveaux/applicabilite.js';
+import { decider, type Decision } from './niveaux/decision.js';
+import { mesurer, type Mesure, type Profil } from './niveaux/mesures.js';
 import type { AlerteReponse, ControleReponse, CumulReponse, ReponseEvaluation } from './reponse.js';
 
 /** Demande vérifiée au niveau 1 : données normalisées et référentiel chargé. */
@@ -32,25 +34,11 @@ interface ContexteEvaluation {
   identite: IdentiteNormalisee | null;
 }
 
-interface IdentiteNormalisee {
-  nom: string;
-  prenom: string;
-  dateNaissance: string; // AAAA-MM-JJ
-  lieuNaissance?: string;
-  numeroPiece?: string;
-}
-
 interface PartieListee {
   inscription: ListeNoire;
   partie: string; // « TELEPHONE +225… », « AGENCE AG_… », « IDENTITE NOM PRENOM »
 }
 
-type RegleChargee = RegleMesurable & {
-  moment: 'AVANT' | 'APRES';
-  viser: { agenceCode: string }[];
-  encadrer: { partenaireCode: string }[];
-  concerner: { serviceCode: string }[];
-};
 type RegleListeNoire = { code: string; famille: string; intitule: string };
 
 const LONGUEUR_TELEPHONE = 15;
@@ -58,14 +46,6 @@ const LONGUEUR_TELEPHONE = 15;
 const NATURES_PAR_TYPE: Record<TypeService, readonly string[]> = {
   PAYIN: ['CASHOUT', 'PAIEMENT_MARCHAND'],
   PAYOUT: ['CASHIN'],
-};
-
-const LIBELLE_MESURE: Record<Mesure['type'], string> = {
-  MONTANT: 'Montant par transaction',
-  NOMBRE: 'Nombre de transactions',
-  CUMUL: 'Montant cumulé',
-  SERIE: 'Série de montants identiques',
-  DELAI: 'Délai depuis la transaction précédente (s)',
 };
 
 /** Annulation volontaire d'une simulation : la transaction SQL est annulée, la réponse est rendue. */
@@ -81,7 +61,7 @@ class AnnulationSimulation extends Error {
  *  2. contrôle des parties en liste noire (lu hors verrou) ;
  *  3. application des règles : compteurs verrouillés, mesures sous le verrou ;
  *  4. décision ;
- *  5. alertes, inscription automatique (BANNIR), journal (TRANSACTION, EVALUER, COMPARER), réservation.
+ *  5. alertes, inscription automatique (BANNIR), journal (TRANSACTION, EVALUER), réservation.
  * Une erreur technique remonte (500 / 503) : jamais d'autorisation implicite.
  */
 @Injectable()
@@ -95,7 +75,8 @@ export class EvaluationsService implements OnApplicationBootstrap {
   ) {}
 
   /**
-   * Configuration (RG 22) : tout pays actif doit avoir sa règle technique de liste noire, sinon une
+   * Configuration (écart assumé : alerte rattachée à une règle au niveau physique, AGENTS.md §5) : toute alerte porte
+   * une règle, donc tout pays actif doit avoir sa règle technique de liste noire, sinon une
    * partie listée de ce pays produit une erreur 500 au lieu d'un verdict (`bloquerPartiesListees`,
    * jamais d'autorisation). Signalé au démarrage en erreur, pays par pays, sans empêcher le
    * démarrage : un pays mal configuré ne doit pas rendre les autres pays indisponibles.
@@ -109,11 +90,15 @@ export class EvaluationsService implements OnApplicationBootstrap {
     if (incomplets.length > 0) {
       const codes = incomplets.map((p) => p.code);
       this.logger.error(
-        `Pays actifs sans règle technique de liste noire (RG 22) : ${codes.join(', ')}. Une partie listée de ces pays produira ` +
+        `Pays actifs sans règle technique de liste noire (alerte rattachée à une règle au niveau physique) : ${codes.join(', ')}. Une partie listée de ces pays produira ` +
           `une erreur 500 sans verdict. Créer une règle active sans cible dont le code commence par R_LISTE_NOIRE ` +
           `(ex. R_LISTE_NOIRE_${codes[0]}) : voir docs/ajouter-un-pays.md`,
       );
     }
+    // Règles APRÈS et règles d'écart : mêmes vérifications que les contraintes SQL de REGLE_AML.
+    // Une règle fautive est signalée, sans empêcher le démarrage des autres pays.
+    const anomalies = anomaliesDeRegles(await this.prisma.regleAml.findMany({ orderBy: { code: 'asc' } }));
+    for (const anomalie of anomalies) this.logger.error(`Règle mal configurée : ${anomalie}`);
   }
 
   evaluer(demande: DemandeEvaluation): Promise<ReponseEvaluation> {
@@ -210,7 +195,7 @@ export class EvaluationsService implements OnApplicationBootstrap {
     ]);
     if (!pays || pays.statut !== 'ACTIF') throw invalide('Pays inconnu ou inactif');
     if (demande.devise !== undefined && demande.devise !== pays.devise) {
-      throw invalide(`Devise incohérente : les transactions de ce pays sont déclarées en ${pays.devise} (RG 37)`);
+      throw invalide(`Devise incohérente : les transactions de ce pays sont déclarées en ${pays.devise}`);
     }
 
     if (!service || service.statut !== 'ACTIF') throw invalide('Service inconnu ou inactif');
@@ -239,11 +224,11 @@ export class EvaluationsService implements OnApplicationBootstrap {
       throw invalide('Au moins un numéro ou une agence est requis');
     }
 
-    // Partenaire (RG 3, RG 25, AGENTS.md §12 choix 22) : celui de l'agence d'origine, sinon de
+    // Partenaire (BENEFICIER, APPARTENIR ; AGENTS.md §12 choix 22) : celui de l'agence d'origine, sinon de
     // destination ; l'origine l'emporte si les deux diffèrent. Fourni, il doit être celui-là.
     const partenaireDeduit = agences.origine?.partenaireCode ?? agences.destination?.partenaireCode ?? null;
     if (demande.partenaireCode !== undefined && partenaireDeduit !== null && demande.partenaireCode !== partenaireDeduit) {
-      throw invalide("Le partenaire ne correspond pas à l'agence (RG 25)");
+      throw invalide("Le partenaire ne correspond pas à l'agence");
     }
     const partenaireCode = partenaireDeduit ?? demande.partenaireCode ?? null;
     // Le partenaire retenu et celui de chaque agence présente doivent exister et être actifs.
@@ -290,7 +275,7 @@ export class EvaluationsService implements OnApplicationBootstrap {
   /**
    * Parties inscrites en liste noire, des deux côtés (BF3) : téléphones, agences, identité
    * (nom + prénom + date de naissance normalisés, ou numéro de pièce). Une inscription dont la
-   * levée est seulement demandée reste active. Portée : tous services ou le service de la transaction.
+   * levée est seulement demandée reste active. La liste noire est globale : tous les services.
    */
   private async partiesListees(client: Tx | PrismaService, ctx: ContexteEvaluation): Promise<PartieListee[]> {
     const telephones = uniques([ctx.numeroOrigine, ctx.numeroDestination]);
@@ -311,7 +296,6 @@ export class EvaluationsService implements OnApplicationBootstrap {
       where: {
         statut: { in: ['ACTIVE', 'LEVEE_DEMANDEE'] },
         OR: criteres,
-        AND: [{ OR: [{ serviceCode: null }, { serviceCode: ctx.serviceCode }] }],
       },
       orderBy: { numero: 'asc' },
     });
@@ -336,7 +320,7 @@ export class EvaluationsService implements OnApplicationBootstrap {
     regle: RegleListeNoire | null,
   ): Promise<ReponseEvaluation> {
     // Configuration incomplète : erreur (500), jamais d'autorisation.
-    if (!regle) throw new Error(`règle technique de liste noire absente pour ${ctx.paysCode} (RG 22)`);
+    if (!regle) throw new Error(`règle technique de liste noire absente pour ${ctx.paysCode} (alerte rattachée à une règle au niveau physique)`);
 
     const decision = decider([], true);
     await this.creerTransaction(tx, ctx, refs, instant, decision);
@@ -374,7 +358,7 @@ export class EvaluationsService implements OnApplicationBootstrap {
     reglesDuPays: RegleChargee[],
     regleListeNoire: RegleListeNoire | null,
   ): Promise<ReponseEvaluation> {
-    const regles = this.reglesApplicables(ctx, reglesDuPays);
+    const regles = reglesApplicables(ctx, reglesDuPays, 'AVANT');
 
     // Compteurs tenus (AGENTS.md §12) : téléphones et agences présents ; partenaire seulement si une
     // règle PARTENAIRE est active dans le pays. Une seule acquisition de verrous par transaction.
@@ -403,47 +387,43 @@ export class EvaluationsService implements OnApplicationBootstrap {
 
     const parCle = new Map(compteurs.map((c) => [cleTexte(c.typeCible, c.valeurCible, c.perimetre, c.periode, c.tranche), c]));
     const mesures: Mesure[] = [];
-    const comparer = new Map<string, { regleCode: string; accumulationNumero: string }>();
     for (const regle of regles) {
-      for (const cible of this.ciblesDe(regle, ctx)) {
+      for (const cible of ciblesDe(regle, ctx)) {
         let compteur: Compteur | null = null;
         let serie: number | null = null;
         let derniere: Date | null = null;
+        let profil: Profil | null = null;
         if (regle.nbMax !== null || regle.cumulMax !== null || regle.serieMax !== null) {
           if (regle.periode === null) throw new Error(`${regle.code} : plafond par période sans période`);
           compteur = parCle.get(cleTexte(cible.typeCible, cible.valeur, regle.perimetre, regle.periode, cleTranche(regle.periode, instant))) ?? null;
           // Message sans la valeur de la cible : il finit dans le journal (pas de numéro de téléphone).
           if (!compteur) throw new Error(`${regle.code} : compteur non verrouillé pour une cible ${cible.typeCible}`);
-          comparer.set(`${regle.code}|${compteur.numero}`, { regleCode: regle.code, accumulationNumero: compteur.numero });
           if (regle.serieMax !== null) serie = await this.accumulations.serie(tx, compteur.numero, ctx.montant);
         }
         if (regle.delaiSecondes !== null) {
           if (cible.typeCible !== 'TELEPHONE') throw new Error(`${regle.code} : délai minimal défini seulement pour un téléphone`);
           derniere = await this.accumulations.derniereOperation(tx, ctx.paysCode, cible.valeur);
         }
-        mesures.push(...mesurer(regle, cible, { montant: ctx.montant, instant, compteur, serie, derniereOperation: derniere }));
+        if (regle.facteurProfil !== null) {
+          // Règle d'écart : profil du numéro sur la fenêtre glissante qui précède l'instant d'évaluation,
+          // lu sous le verrou de ses compteurs (cohérent avec les confirmations du même numéro).
+          if (cible.typeCible !== 'TELEPHONE') throw new Error(`${regle.code} : écart au profil défini seulement pour un téléphone`);
+          if (regle.fenetreJours === null) throw new Error(`${regle.code} : règle d'écart sans fenêtre`);
+          const debut = new Date(instant.getTime() - regle.fenetreJours * 86_400_000);
+          profil = await this.accumulations.profil(tx, ctx.paysCode, cible.valeur, regle.perimetre, debut, instant);
+        }
+        mesures.push(...mesurer(regle, cible, { montant: ctx.montant, instant, compteur, serie, derniereOperation: derniere, profil }));
       }
     }
 
     const decision = decider(mesures, false);
     await this.creerTransaction(tx, ctx, refs, instant, decision);
 
-    // Journal : une ligne EVALUER par règle (mesure la plus consommée), COMPARER règle ↔ compteur.
-    const evaluer = [...grouper(mesures, (m) => m.regle.code)].map(([regleCode, ms]) => {
-      const m = laPlusConsommee(ms);
-      return {
-        transactionRef: refs.reference,
-        regleCode,
-        valeurMesuree: m.valeurMesuree,
-        seuil: m.seuil,
-        taux: m.taux,
-        resultat: ms.some((x) => x.violee) ? ('VIOLEE' as const) : ('CONFORME' as const),
-      };
-    });
+    // Journal : une ligne EVALUER par règle (mesure la plus consommée).
+    const evaluer = [...grouper(mesures, (m) => m.regle.code)].map(([regleCode, ms]) => ligneEvaluer(refs.reference, regleCode, ms));
     if (evaluer.length > 0) await tx.evaluer.createMany({ data: evaluer });
-    if (comparer.size > 0) await tx.comparer.createMany({ data: [...comparer.values()], skipDuplicates: true });
 
-    const alertes = await this.alerter(tx, ctx, refs.reference, instant, mesures);
+    const alertes = await creerAlertes(tx, { reference: refs.reference, instant, identite: ctx.identite }, mesures, this.logger);
 
     let cumuls: CumulReponse[] = [];
     if (decision.verdict === 'AUTORISEE') {
@@ -463,97 +443,6 @@ export class EvaluationsService implements OnApplicationBootstrap {
     return this.finaliser(tx, ctx, refs, decision, mesures.map(controleDe), alertes, cumuls);
   }
 
-  /**
-   * Niveau 5 : une alerte par règle violée et par cible (§6). Conséquence BANNIR : la cible est
-   * inscrite en liste noire (TELEPHONE ou AGENCE), plus l'identité déclarée si elle est fournie (§12).
-   */
-  private async alerter(tx: Tx, ctx: ContexteEvaluation, reference: string, instant: Date, mesures: Mesure[]): Promise<AlerteReponse[]> {
-    const alertes: AlerteReponse[] = [];
-    let identiteInscrite = false;
-    const groupes = [...grouper(mesures.filter((m) => m.violee), (m) => `${m.regle.code}|${m.cible.typeCible}|${m.cible.valeur}`).values()];
-    // Toutes les cibles à bannir (et l'identité déclarée) sont verrouillées en une fois, clés triées,
-    // avant toute inscription : deux évaluations (de pays différents, donc sans compteur commun) qui
-    // bannissent les mêmes cibles dans un ordre différent ne peuvent pas s'interbloquer.
-    const aBannir = groupes.map(laPlusConsommee).filter((m) => m.regle.consequence === 'BANNIR' && m.cible.typeCible !== 'PARTENAIRE');
-    if (aBannir.length > 0) {
-      await verrouillerCibles(tx, [...aBannir.map(cibleDeMesure), ...(ctx.identite ? [cibleIdentite(ctx.identite)] : [])]);
-    }
-    for (const ms of groupes) {
-      const m = laPlusConsommee(ms);
-      const motif = tronquer(
-        `[${m.regle.code}] ${m.regle.intitule} — ${m.cible.typeCible} ${m.cible.valeur} — ${LIBELLE_MESURE[m.type]} : ` +
-          `${m.valeurMesuree} pour un ${m.type === 'DELAI' ? 'minimum' : 'maximum'} de ${m.seuil}`,
-      );
-      let listeNoire: string | null = null;
-      if (m.regle.consequence === 'BANNIR') {
-        if (m.cible.typeCible === 'PARTENAIRE') {
-          this.logger.warn(`${m.regle.code} : un partenaire ne peut pas être inscrit en liste noire ; blocage seul`);
-        } else {
-          listeNoire = await this.inscrire(tx, ctx, m, motif, instant);
-          if (ctx.identite && !identiteInscrite) {
-            await this.inscrireIdentite(tx, ctx.identite, m, motif, instant);
-            identiteInscrite = true;
-          }
-        }
-      }
-      const alerte = await tx.alerte.create({
-        data: {
-          consequence: listeNoire ? 'BANNISSEMENT' : 'BLOCAGE',
-          motif,
-          transactionRef: reference,
-          regleCode: m.regle.code,
-          listeNoireNumero: listeNoire,
-          dateHeure: instant,
-        },
-      });
-      alertes.push({ numero: alerte.numero, consequence: alerte.consequence, motif, listeNoire });
-    }
-    return alertes;
-  }
-
-  /**
-   * Inscription automatique « tous services » (RG 33) de la cible qui a violé une règle BANNIR, sous
-   * verrou de la cible (pris par `alerter`) : si une inscription en vigueur la couvre déjà (autre règle BANNIR de la même
-   * évaluation, inscription manuelle simultanée), elle est reprise au lieu d'être doublée.
-   */
-  private async inscrire(tx: Tx, ctx: ContexteEvaluation, m: Mesure, motif: string, instant: Date): Promise<string> {
-    // Verrou de la cible déjà pris par `alerter`.
-    const existante = await inscriptionCouvrante(tx, cibleDeMesure(m), null, ['ACTIVE']);
-    if (existante) return existante.numero;
-    const inscription = await tx.listeNoire.create({
-      data: {
-        typeCible: m.cible.typeCible === 'TELEPHONE' ? 'TELEPHONE' : 'AGENCE',
-        telephone: m.cible.typeCible === 'TELEPHONE' ? m.cible.valeur : null,
-        agenceCode: m.cible.typeCible === 'AGENCE' ? m.cible.valeur : null,
-        cause: tronquer(`Règle ${m.regle.code} : bannissement automatique`, 100),
-        description: motif,
-        origine: 'AUTOMATIQUE',
-        dateInscription: instant,
-      },
-    });
-    return inscription.numero;
-  }
-
-  /** Inscription de l'identité déclarée, sous verrou de l'identité et de sa pièce (pris par `alerter`), sans doublon. */
-  private async inscrireIdentite(tx: Tx, identite: IdentiteNormalisee, m: Mesure, motif: string, instant: Date): Promise<void> {
-    const date = dateFrancaise(identite.dateNaissance);
-    // Verrou de l'identité déjà pris par `alerter`.
-    if (await inscriptionCouvrante(tx, cibleIdentite(identite), null, ['ACTIVE'])) return;
-    await tx.listeNoire.create({
-      data: {
-        typeCible: 'IDENTITE',
-        nom: identite.nom,
-        prenoms: identite.prenom,
-        dateLieuNaissance: identite.lieuNaissance ? `${date}, ${identite.lieuNaissance}` : date,
-        numeroPiece: identite.numeroPiece ?? null,
-        cause: tronquer(`Règle ${m.regle.code} : bannissement automatique`, 100),
-        description: motif,
-        origine: 'AUTOMATIQUE',
-        dateInscription: instant,
-      },
-    });
-  }
-
   // --- Règles ------------------------------------------------------------------
 
   /** Règles actives du pays, tous moments (les compteurs PARTENAIRE en dépendent, §12) ; seules les règles AVANT sont appliquées. */
@@ -564,55 +453,12 @@ export class EvaluationsService implements OnApplicationBootstrap {
     });
   }
 
-  /** Règle technique d'alerte sur partie listée (RG 22) : règle active du pays, sans cible, code préfixé. */
+  /** Règle technique d'alerte sur partie listée (alerte rattachée à une règle au niveau physique) : règle active du pays, sans cible, code préfixé. */
   private regleListeNoire(paysCode: string) {
     return this.prisma.regleAml.findFirst({
       where: { paysCode, ...CRITERE_REGLE_LISTE_NOIRE },
       orderBy: { code: 'asc' },
     });
-  }
-
-  /**
-   * Règles applicables (BF4, Annexe A : jamais hors contexte) : service concerné (CONCERNER),
-   * périmètre compatible, agence visée (VISER : aucune ligne = toutes), partenaire encadré
-   * (ENCADRER : aucune ligne = tous). Les règles techniques sans mesure (liste noire) sont exclues.
-   * Ordre : réglementaires puis internes, puis par code.
-   */
-  private reglesApplicables(ctx: ContexteEvaluation, regles: RegleChargee[]): RegleChargee[] {
-    const agences = uniques([ctx.agences.origine?.code ?? null, ctx.agences.destination?.code ?? null]);
-    return regles
-      .filter((r) => r.moment === 'AVANT') // règles APRÈS : modélisées, non appliquées en V1
-      .filter((r) => r.nbMax !== null || r.cumulMax !== null || r.montantMax !== null || r.serieMax !== null || r.delaiSecondes !== null)
-      .filter((r) => r.concerner.some((c) => c.serviceCode === ctx.serviceCode))
-      .filter((r) => r.perimetre === 'TOUS' || r.perimetre === ctx.typeService)
-      .filter((r) => r.viser.length === 0 || r.viser.some((v) => agences.includes(v.agenceCode)))
-      .filter((r) => r.encadrer.length === 0 || (ctx.partenaireCode !== null && r.encadrer.some((e) => e.partenaireCode === ctx.partenaireCode)))
-      .map((r) => {
-        if (r.cible === null) throw new Error(`${r.code} : règle à mesure sans cible`);
-        return r;
-      })
-      .sort(ordreRegles);
-  }
-
-  private ciblesDe(regle: RegleChargee, ctx: ContexteEvaluation): CibleMesuree[] {
-    const avec = (typeCible: TypeCible, valeurs: (string | null)[]) => uniques(valeurs).map((valeur) => ({ typeCible, valeur }));
-    switch (regle.cible) {
-      case 'TELEPHONE':
-        return avec('TELEPHONE', [ctx.numeroOrigine, ctx.numeroDestination]);
-      case 'AGENCE': {
-        // Seules les agences visées (VISER) et rattachées à un partenaire encadré (ENCADRER) sont
-        // mesurées : une agence non visée présente dans la même transaction ne l'est pas (revue M1).
-        const agences = [ctx.agences.origine, ctx.agences.destination]
-          .filter((a): a is Agence => a !== null)
-          .filter((a) => regle.viser.length === 0 || regle.viser.some((v) => v.agenceCode === a.code))
-          .filter((a) => regle.encadrer.length === 0 || regle.encadrer.some((e) => e.partenaireCode === a.partenaireCode));
-        return avec('AGENCE', agences.map((a) => a.code));
-      }
-      case 'PARTENAIRE':
-        return avec('PARTENAIRE', [ctx.partenaireCode]);
-      default:
-        return [];
-    }
   }
 
   // --- Écritures communes -------------------------------------------------------
@@ -638,7 +484,7 @@ export class EvaluationsService implements OnApplicationBootstrap {
         reponse: {},
       },
     });
-    // IMPLIQUER (RG 5) : au plus une agence d'origine et une de destination ; clé (transaction, agence).
+    // IMPLIQUER : au plus une agence d'origine et une de destination ; clé (transaction, agence).
     const impliquer: { transactionRef: string; agenceCode: string; role: 'ORIGINE' | 'DESTINATION' }[] = [];
     if (ctx.agences.origine) impliquer.push({ transactionRef: refs.reference, agenceCode: ctx.agences.origine.code, role: 'ORIGINE' });
     if (ctx.agences.destination && ctx.agences.destination.code !== ctx.agences.origine?.code) {
@@ -684,7 +530,7 @@ function controleDe(m: Mesure): ControleReponse {
     regle: m.regle.code,
     famille: m.regle.famille,
     intitule: m.regle.intitule,
-    resultat: m.violee ? 'VIOLEE' : 'CONFORME',
+    resultat: m.violee ? 'VIOLEE' : m.nonApplicable ? 'NON_APPLICABLE' : 'CONFORME',
     valeurMesuree: m.valeurMesuree === null ? null : versNombre(m.valeurMesuree),
     seuil: m.seuil === null ? null : versNombre(m.seuil),
     taux: m.taux,
@@ -696,38 +542,9 @@ function referencesDeSimulation() {
   return { reference: id, cle: id };
 }
 
-function uniques(valeurs: (string | null | undefined)[]): string[] {
-  return [...new Set(valeurs.filter((v): v is string => typeof v === 'string'))];
-}
-
-function grouper<T>(elements: readonly T[], cle: (e: T) => string): Map<string, T[]> {
-  const groupes = new Map<string, T[]>();
-  for (const e of elements) groupes.set(cle(e), [...(groupes.get(cle(e)) ?? []), e]);
-  return groupes;
-}
-
 function cleTexte(typeCible: string, valeur: string, perimetre: string, periode: string, tranche: string): string {
   return [typeCible, valeur, perimetre, periode, tranche].join('|');
 }
 
-function tronquer(texte: string, max = 255): string {
-  return texte.length <= max ? texte : `${texte.slice(0, max - 1)}…`;
-}
-
-/** Cible de liste noire d'une mesure violée (téléphone ou agence ; jamais un partenaire). */
-function cibleDeMesure(m: Mesure): CibleInscription {
-  return m.cible.typeCible === 'TELEPHONE' ? { typeCible: 'TELEPHONE', telephone: m.cible.valeur } : { typeCible: 'AGENCE', agenceCode: m.cible.valeur };
-}
-
-function cibleIdentite(identite: IdentiteNormalisee): CibleInscription {
-  return {
-    typeCible: 'IDENTITE',
-    nom: identite.nom,
-    prenoms: identite.prenom,
-    date: dateFrancaise(identite.dateNaissance),
-    numeroPiece: identite.numeroPiece ?? null,
-  };
-}
-
-/** Règle technique de liste noire d'un pays (RG 22) : active, sans cible, code préfixé R_LISTE_NOIRE. */
-const CRITERE_REGLE_LISTE_NOIRE = { statut: 'ACTIF', cible: null, code: { startsWith: 'R_LISTE_NOIRE' } } as const;
+/** Règle technique de liste noire d'un pays (alerte rattachée à une règle au niveau physique) : active, contrôlée avant l'exécution, sans cible, code préfixé R_LISTE_NOIRE. */
+const CRITERE_REGLE_LISTE_NOIRE = { statut: 'ACTIF', moment: 'AVANT', cible: null, code: { startsWith: 'R_LISTE_NOIRE' } } as const;

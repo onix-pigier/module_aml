@@ -59,9 +59,12 @@ const MESSAGES: Record<GenreMessage, string> = {
   erreur: 'border-danger/30 bg-red-50 text-red-900',
 };
 
-export function Message({ genre, children }: { genre: GenreMessage; children: ReactNode }) {
+export function Message({ genre, children, compact = false }: { genre: GenreMessage; children: ReactNode; compact?: boolean }) {
   return (
-    <p role={genre === 'erreur' ? 'alert' : 'status'} className={`rounded-xl border px-4 py-3 text-sm ${MESSAGES[genre]}`}>
+    <p
+      role={genre === 'erreur' ? 'alert' : 'status'}
+      className={compact ? `border-l-4 px-3 py-1 text-sm ${genre === 'erreur' ? 'border-danger text-red-900' : 'border-marque-700 text-marque-900'}` : `rounded-xl border px-4 py-3 text-sm ${MESSAGES[genre]}`}
+    >
       {children}
     </p>
   );

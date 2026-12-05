@@ -2,12 +2,12 @@ import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/com
 import { Utilisateur } from '../auth/utilisateur.decorator.js';
 import { filtreListeNoireSchema, inscriptionSchema, numeroSchema, type FiltreListeNoire, type Inscription } from './liste-noire.schema.js';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
-import { Reponses, UtilisateurConformite } from '../documentation/openapi.js';
+import { Reponses, UtilisateurExploitation } from '../documentation/openapi.js';
 import { ListeNoireService, type InscriptionReponse } from './liste-noire.service.js';
 
-/** Routes du service conformité : clé d'API + x-utilisateur (AGENTS.md §12). */
+/** Routes d’exploitation : clé d'API + x-utilisateur (AGENTS.md §12). */
 @ApiTags('Liste noire')
-@UtilisateurConformite()
+@UtilisateurExploitation()
 @Controller('aml/v1/liste-noire')
 export class ListeNoireController {
   constructor(private readonly listeNoire: ListeNoireService) {}

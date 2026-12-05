@@ -40,8 +40,8 @@ describe('Pipeline — corrections de la revue du module 4', () => {
   const evaluer = (champs: Parameters<typeof demande>[0]) => plateforme(r.app).post('/aml/v1/evaluations', demande(champs, r.horloge.maintenant()));
   const simuler = (champs: Parameters<typeof demande>[0]) =>
     plateforme(r.app).post('/aml/v1/evaluations/simulation', demande(champs, r.horloge.maintenant()));
-  const inscrireTelephone = (telephone: string, serviceCode: string | null = null) =>
-    r.prisma.listeNoire.create({ data: { typeCible: 'TELEPHONE', telephone, cause: 'test', origine: 'MANUELLE', serviceCode } });
+  const inscrireTelephone = (telephone: string) =>
+    r.prisma.listeNoire.create({ data: { typeCible: 'TELEPHONE', telephone, cause: 'test', origine: 'MANUELLE' } });
 
   describe('choix 22 — partenaire de la transaction', () => {
     it('deux agences de partenaires différents : le partenaire de l’agence d’origine porte la transaction', async () => {
@@ -76,8 +76,11 @@ describe('Pipeline — corrections de la revue du module 4', () => {
     expect(res.body.verdict).toBe('AUTORISEE');
     const nb = res.body.controles.filter((c: { regle: string }) => c.regle === 'R_NB_AGENCE_HEURE');
     expect(nb).toEqual([expect.objectContaining({ resultat: 'CONFORME', valeurMesuree: 1, seuil: 5 })]);
-    const comparer = await r.prisma.comparer.findMany({ where: { regleCode: 'R_NB_AGENCE_HEURE' }, include: { accumulation: true } });
-    expect(new Set(comparer.map((c) => c.accumulation.valeurCible))).toEqual(new Set(['AG_TOTAL_03']));
+    // Journal (EVALUER) : la règle n'a mesuré que l'agence visée (1/5), jamais AG_TOTAL_01 (6/5).
+    const journal = await r.prisma.evaluer.findUniqueOrThrow({
+      where: { transactionRef_regleCode: { transactionRef: res.body.reference, regleCode: 'R_NB_AGENCE_HEURE' } },
+    });
+    expect(journal).toMatchObject({ valeurMesuree: 1n, seuil: 5n, resultat: 'CONFORME' });
   });
 
   describe('M2 — liste noire relue sous le verrou des compteurs', () => {
@@ -204,15 +207,15 @@ describe('Pipeline — corrections de la revue du module 4', () => {
       expect(motif(res.body, 'R_LISTE_NOIRE_CI')).toBeDefined();
     });
 
-    it('inscription limitée à un service : bloque ce service seulement', async () => {
+    it('liste noire globale : une inscription bloque tous les services', async () => {
       const num = numeroCI();
-      await inscrireTelephone(num.e164, 'MTN_CASHOUT');
-      const autre = await evaluer({ serviceCode: 'WAVE_PAIEMENT', montant: 1_000, numeroOrigine: num.national }).expect(200);
-      expect(autre.body.verdict).toBe('AUTORISEE');
-      r.horloge.avancer(60);
-      const vise = await evaluer({ serviceCode: 'MTN_CASHOUT', montant: 1_000, numeroOrigine: num.national }).expect(200);
-      expect(vise.body.verdict).toBe('BLOQUEE');
-      expect(motif(vise.body, 'R_LISTE_NOIRE_CI')).toBeDefined();
+      await inscrireTelephone(num.e164);
+      for (const serviceCode of ['WAVE_PAIEMENT', 'MTN_CASHOUT', 'MTN_CASHIN']) {
+        r.horloge.avancer(60);
+        const res = await evaluer({ serviceCode, montant: 1_000, numeroOrigine: num.national }).expect(200);
+        expect(res.body.verdict).toBe('BLOQUEE');
+        expect(motif(res.body, 'R_LISTE_NOIRE_CI')).toBeDefined();
+      }
     });
 
     it('agence inscrite : bloque aussi en destination', async () => {

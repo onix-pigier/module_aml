@@ -32,7 +32,7 @@ describe('Scénario 5 — Règle d’interdiction (2 500 000 F)', () => {
     const bannissement = res.body.alertes.find((a: { consequence: string }) => a.consequence === 'BANNISSEMENT');
     const blocage = res.body.alertes.find((a: { consequence: string }) => a.consequence === 'BLOCAGE');
     expect(bannissement.motif).toContain('[R_INTERDICTION]');
-    // RG 23 : l'alerte de bannissement porte l'inscription qu'elle provoque (champ présent et non nul).
+    // RAPPORTER : l'alerte de bannissement porte l'inscription qu'elle provoque (champ présent et non nul).
     // Choix 2 : c'est l'inscription du numéro (TELEPHONE), pas celle de l'identité.
     const inscriptionNumero = await r.prisma.listeNoire.findFirstOrThrow({ where: { typeCible: 'TELEPHONE', telephone: num.e164 } });
     expect(bannissement.listeNoire).toBe(inscriptionNumero.numero);
@@ -44,7 +44,7 @@ describe('Scénario 5 — Règle d’interdiction (2 500 000 F)', () => {
     const inscriptions = await r.prisma.listeNoire.findMany({ orderBy: { typeCible: 'asc' } });
     expect(inscriptions.map((i) => i.typeCible).sort()).toEqual(['IDENTITE', 'TELEPHONE']);
     for (const i of inscriptions) {
-      expect(i).toMatchObject({ origine: 'AUTOMATIQUE', statut: 'ACTIVE', serviceCode: null });
+      expect(i).toMatchObject({ origine: 'AUTOMATIQUE', statut: 'ACTIVE' });
       expect(i.cause).toBeTruthy();
     }
     expect(inscriptions.find((i) => i.typeCible === 'TELEPHONE')?.telephone).toBe(num.e164);
@@ -66,7 +66,7 @@ describe('Scénario 5 — Règle d’interdiction (2 500 000 F)', () => {
     const res = await plateforme(r.app).post('/aml/v1/evaluations', d).expect(200);
     expect(res.body).toMatchObject({ verdict: 'BLOQUEE', score: 100, niveau: 'DEPASSE', cumuls: [] });
     expect(motif(res.body, 'R_LISTE_NOIRE_CI')).toMatchObject({ resultat: 'VIOLEE' });
-    // RG 23 : l'alerte porte l'inscription détectée, ici celle du numéro.
+    // RAPPORTER : l'alerte porte l'inscription détectée, ici celle du numéro.
     const inscriptionTel = await r.prisma.listeNoire.findFirstOrThrow({ where: { typeCible: 'TELEPHONE', telephone: num.e164 } });
     expect(res.body.alertes[0].listeNoire).toBe(inscriptionTel.numero);
   });

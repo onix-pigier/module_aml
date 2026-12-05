@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomBytes } from 'node:crypto';
 import { Prisma } from '../generated/prisma/client.js';
-import type { TypeService } from '../generated/prisma/enums.js';
+import type { Perimetre, TypeService } from '../generated/prisma/enums.js';
 import { Horloge } from '../common/horloge.js';
 import type { Env } from '../config/env.js';
 import { PrismaService, type Tx } from '../prisma/prisma.service.js';
@@ -15,6 +15,9 @@ export interface Compteur extends CleCompteur {
   cumul: bigint;
   solde: bigint;
 }
+
+/** Compteur visé par une règle APRÈS (la tranche est celle de l'évaluation, lue dans ALIMENTER). */
+export type CompteurVise = Pick<CleCompteur, 'typeCible' | 'valeurCible' | 'perimetre' | 'periode'>;
 
 export interface ResultatConfirmation {
   /** Réservations PROVISOIRE passées à CONFIRMEE (compteurs inchangés). */
@@ -67,7 +70,7 @@ const ORDRE_VERROUILLAGE = Prisma.raw(`
  * compteur verrouillé auparavant, et une seule référence par transaction. Dans `enTransaction`,
  * n'utiliser que `tx`, jamais `this.prisma` (sinon on attend sa propre transaction).
  * Verrous `FOR NO KEY UPDATE` : ils sérialisent les écrivains de compteurs sans bloquer les
- * `FOR KEY SHARE` posés par les clés étrangères (ALIMENTER, COMPARER).
+ * `FOR KEY SHARE` posés par la clé étrangère d'ALIMENTER.
  */
 @Injectable()
 export class AccumulationsService {
@@ -183,6 +186,40 @@ export class AccumulationsService {
   }
 
   /**
+   * Part confirmée des compteurs alimentés par une transaction (règles APRÈS, évolution du
+   * 04/12/2026) : nombre et cumul moins les réservations encore PROVISOIRE de chaque compteur.
+   * Sans réinitialisation, c'est exactement la somme des réservations CONFIRMEE (cumul_Acc = provisoire
+   * + confirmé par construction : reserver, liberer, confirmer) ; après une réinitialisation, c'est la
+   * somme des confirmations postérieures, cohérent avec la remise à zéro du confirmé. Seules les
+   * réservations PROVISOIRE sont relues (index (num_Acc, etat_Res), peu de lignes grâce au TTL).
+   * À appeler sous le verrou de ces compteurs (après `confirmer`, même transaction SQL) : la
+   * transaction elle-même y est donc déjà CONFIRMEE. Une ligne par compteur visé (cible, périmètre,
+   * période) parmi ceux de la transaction, tranche de l'évaluation : les réservations PROVISOIRE des
+   * autres compteurs ne sont pas relues.
+   */
+  async partsConfirmees(tx: Tx, reference: string, visees: readonly CompteurVise[]): Promise<Compteur[]> {
+    if (visees.length === 0) return [];
+    const cles = Prisma.join(visees.map((v) => Prisma.sql`(${v.typeCible}, ${v.valeurCible}, ${v.perimetre}, ${v.periode})`));
+    return tx.$queryRaw<Compteur[]>`
+      SELECT acc."num_Acc" AS numero, acc."code_Pays"::text AS "paysCode", acc."typeCib_Acc"::text AS "typeCible",
+        acc."valCib_Acc" AS "valeurCible", acc."perim_Acc"::text AS perimetre, acc."period_Acc"::text AS periode,
+        acc."tranche_Acc" AS tranche,
+        (acc."nbTrans_Acc" - COALESCE(p.nb, 0))::int AS "nbTransactions",
+        (acc."cumul_Acc" - COALESCE(p.somme, 0))::bigint AS cumul,
+        acc."solde_Acc" AS solde
+      FROM alimenter a
+      JOIN accumulation acc ON acc."num_Acc" = a."num_Acc"
+      LEFT JOIN LATERAL (
+        SELECT count(*)::int AS nb, sum(t."mont_Trans") AS somme
+        FROM alimenter a2 JOIN "transaction" t ON t."ref_Trans" = a2."ref_Trans"
+        WHERE a2."num_Acc" = acc."num_Acc" AND a2."etat_Res" = 'PROVISOIRE'
+      ) p ON true
+      WHERE a."ref_Trans" = ${reference}
+        AND (acc."typeCib_Acc"::text, acc."valCib_Acc", acc."perim_Acc"::text, acc."period_Acc"::text) IN (${cles})
+      ORDER BY acc."num_Acc"`;
+  }
+
+  /**
    * Libère les réservations PROVISOIRE dont l'évaluation date de plus de RESERVATION_TTL_SECONDES
    * (heure du module, `Horloge`). Une transaction SQL par transaction AML : une erreur sur l'une
    * n'annule pas les autres, et chaque libération suit le protocole de verrouillage.
@@ -247,6 +284,27 @@ export class AccumulationsService {
           ORDER BY t."dateEval_Trans" DESC LIMIT 1)
       ) AS derniere`;
     return derniere;
+  }
+
+  /**
+   * Profil habituel d'un numéro pour la règle d'écart (évolution du 04/12/2026) : nombre et somme des
+   * transactions REUSSIE du numéro (origine ou destination, comptées une fois), dans le pays, sur la
+   * fenêtre glissante [debut ; fin[ de l'heure serveur d'évaluation (dateEval_Trans, jamais la date
+   * déclarée par la plateforme), restreintes au périmètre de la règle. La transaction courante n'est
+   * pas encore enregistrée (et serait EN_ATTENTE) : elle est exclue par construction.
+   * Index : (numOrig_Trans, dateEval_Trans) et (numDest_Trans, dateEval_Trans), combinés par
+   * PostgreSQL (BitmapOr) ; le statut est filtré à la lecture (pas d'index sur statOp_Trans, pour
+   * garder les mises à jour de confirmation HOT). Lu sous le verrou des compteurs du numéro.
+   */
+  async profil(tx: Tx, paysCode: string, telephone: string, perimetre: Perimetre, debut: Date, fin: Date): Promise<{ nb: number; somme: bigint }> {
+    const [{ nb, somme }] = await tx.$queryRaw<{ nb: number; somme: bigint }[]>`
+      SELECT count(*)::int AS nb, COALESCE(sum(t."mont_Trans"), 0)::bigint AS somme
+      FROM "transaction" t JOIN service s ON s."code_Serv" = t."code_Serv"
+      WHERE (t."numOrig_Trans" = ${telephone} OR t."numDest_Trans" = ${telephone})
+        AND t."dateEval_Trans" >= ${debut} AND t."dateEval_Trans" < ${fin}
+        AND t."code_Pays" = ${paysCode} AND t."statOp_Trans" = 'REUSSIE'
+        AND (${perimetre}::text = 'TOUS' OR s."type_Serv"::text = ${perimetre}::text)`;
+    return { nb, somme };
   }
 
   /**
