@@ -107,6 +107,7 @@ describe('REGLE_AML : contraintes des règles APRÈS et des règles d’écart',
     ['fenêtre 0', { fenetre: 0 }],
     ['fenêtre 367', { fenetre: 367 }],
     ['historique minimal 0', { histMin: 0 }],
+    ['historique minimal 10 000 (au-delà de N 4)', { histMin: 10_000 }],
     ['cible AGENCE', { cible: 'AGENCE' }],
     ['sans cible', { cible: null }],
     ['avec période', { periode: 'JOUR' }],
@@ -114,6 +115,24 @@ describe('REGLE_AML : contraintes des règles APRÈS et des règles d’écart',
     ['avec nombre maximal', { nbMax: 5 }],
   ])('règle d’écart %s → refusée (regle_ecart_coherente)', async (_nom, c) => {
     await refusee({ ...ECART, ...c }, 'regle_ecart_coherente');
+  });
+
+  it('règle d’écart avec un historique minimal de 9999 : acceptée', async () => {
+    await inserer({ ...ECART, histMin: 9999 });
+  });
+
+  it.each<[string, Colonnes]>([
+    ['AVANT, cumul par période', { cible: null }],
+    ['AVANT, montant maximal', { cible: null, periode: null, cumMax: null, montMax: 100_000 }],
+    ['AVANT, délai', { cible: null, periode: null, cumMax: null, delai: 10 }],
+    ['APRÈS, cumul confirmé', { ...APRES, cible: null }],
+    ['APRÈS, nombre confirmé', { ...APRES, cible: null, cumMax: null, nbMax: 2 }],
+  ])('règle à mesure sans cible (%s) → refusée (regle_mesure_avec_cible)', async (_nom, c) => {
+    await refusee(c, 'regle_mesure_avec_cible');
+  });
+
+  it('règle technique sans cible ni mesure (comme R_LISTE_NOIRE_<pays>) : acceptée', async () => {
+    await inserer({ cible: null, periode: null, cumMax: null });
   });
 
   it('règle d’écart APRÈS → refusée', async () => {

@@ -1,4 +1,4 @@
-// Évolution du 04/12/2026 (étape 1) — RG 17 modifiée : une règle de conséquence ALERTER violée crée
+// Évolution du 04/12/2026 (étape 1) — règle de décision modifiée : une règle de conséquence ALERTER violée crée
 // une alerte (conséquence ALERTE) sans bloquer ; le score reste le taux le plus élevé, ALERTER
 // comprise, et peut donc dépasser 100 pour une transaction autorisée (niveau ELEVE).
 // Règle et agence TEMPORAIRES, créées par le test puis retirées : le seed n'a aucune règle ALERTER
@@ -10,7 +10,7 @@ const AGENCE = 'AG_TEST_ALERTE';
 const REGLE = 'R_TEST_ALERTER';
 const INTITULE = 'Montant de test au-delà de 10 000 F';
 
-describe('Règle ALERTER : alerte sans blocage (RG 17 modifiée)', () => {
+describe('Règle ALERTER : alerte sans blocage', () => {
   let r: Recette;
   const evaluer = (champs: Parameters<typeof demande>[0]) => plateforme(r.app).post('/aml/v1/evaluations', demande(champs, r.horloge.maintenant()));
 
@@ -68,11 +68,35 @@ describe('Règle ALERTER : alerte sans blocage (RG 17 modifiée)', () => {
     const transaction = await r.prisma.transaction.findUniqueOrThrow({ where: { reference: res.body.reference } });
     expect(transaction).toMatchObject({ verdict: 'AUTORISEE', score: 150 });
 
-    // Remonte dans les transactions signalées et dans les alertes de l'agence.
+    // Remonte dans les transactions signalées (ligne complète) et dans les alertes de l'agence, et
+    // seulement de celle-ci (filtre par agence impliquée, IMPLIQUER).
     const signalees = await conformite(r.app, 'agent.alice').get('/aml/v1/transactions-signalees').expect(200);
-    expect(signalees.body).toContainEqual(expect.objectContaining({ reference: res.body.reference, score: 150 }));
+    expect(signalees.body.filter((t: { reference: string }) => t.reference === res.body.reference)).toEqual([
+      {
+        reference: res.body.reference,
+        dateEvaluation: transaction.dateEvaluation.toISOString(),
+        pays: 'CI',
+        service: 'MTN_CASHOUT',
+        montant: 15_000,
+        score: 150,
+        statutOperationnel: 'EN_ATTENTE',
+      },
+    ]);
     const alertes = await conformite(r.app, 'agent.alice').get(`/aml/v1/alertes?agence=${AGENCE}`).expect(200);
-    expect(alertes.body).toContainEqual(expect.objectContaining({ consequence: 'ALERTE' }));
+    expect(alertes.body).toEqual([
+      {
+        numero: alerte.numero,
+        dateHeure: alerte.dateHeure.toISOString(),
+        consequence: 'ALERTE',
+        statut: 'NOUVELLE',
+        motif: res.body.alertes[0].motif,
+        regle: REGLE,
+        transaction: res.body.reference,
+        listeNoire: null,
+      },
+    ]);
+    const autreAgence = await conformite(r.app, 'agent.alice').get('/aml/v1/alertes?agence=AG_TOTAL_01').expect(200);
+    expect(autreAgence.body.map((a: { transaction: string }) => a.transaction)).not.toContain(res.body.reference);
   });
 
   it('violée avec une règle BLOQUER violée (600 000 F) : BLOQUEE, score = taux ALERTER (6 000), une alerte de chaque conséquence', async () => {

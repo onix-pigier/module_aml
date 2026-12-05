@@ -79,6 +79,24 @@ describe('Scénario 17 — Écart au profil habituel (règle ALERTER)', () => {
     expect(rejeu.body).toEqual(res.body);
   });
 
+  it('fenêtre de 30 jours exactement : la première réussite compte à 30 j − 1 s, plus à 30 j + 1 s', async () => {
+    const reussies = await r.prisma.transaction.findMany({
+      where: { numeroOrigine: num.e164, statutOperationnel: 'REUSSIE' },
+      orderBy: { dateEvaluation: 'asc' },
+    });
+    expect(reussies).toHaveLength(3);
+    const premiere = reussies[0]!.dateEvaluation;
+    const TRENTE_JOURS = 30 * 86_400_000;
+
+    r.horloge.regler(new Date(premiere.getTime() + TRENTE_JOURS - 1_000));
+    const dedans = await plateforme(r.app).post('/aml/v1/evaluations/simulation', retrait(60_000)).expect(200);
+    expect(ecart(dedans.body)).toEqual({ regle: REGLE, famille: 'INTERNE', intitule: INTITULE, resultat: 'CONFORME', valeurMesuree: 60_000, seuil: 60_000, taux: 100 });
+
+    r.horloge.regler(new Date(premiere.getTime() + TRENTE_JOURS + 1_000));
+    const dehors = await plateforme(r.app).post('/aml/v1/evaluations/simulation', retrait(60_000)).expect(200);
+    expect(ecart(dehors.body)).toEqual({ regle: REGLE, famille: 'INTERNE', intitule: INTITULE, resultat: 'NON_APPLICABLE', valeurMesuree: 2, seuil: 3, taux: null });
+  });
+
   it('fenêtre glissante : 31 jours plus tard, les trois transactions sortent du profil → NON_APPLICABLE', async () => {
     r.horloge.avancer(31 * 86_400);
     const res = await plateforme(r.app).post('/aml/v1/evaluations', retrait(10_000)).expect(200);

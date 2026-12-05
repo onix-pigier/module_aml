@@ -41,12 +41,28 @@ describe('API de cumuls (module 3)', () => {
       expect(res.body.periodes).toContainEqual({ periode, tranche, perimetre: 'PAYIN', nbTransactions: 2, montantCumule: 220_000 });
       expect(res.body.periodes).toContainEqual({ periode, tranche, perimetre: 'PAYOUT', nbTransactions: 1, montantCumule: 30_000 });
     }
-    // Seule règle de cumul ou de nombre visant un téléphone en CI : R_CUMUL_JOUR_NUMERO (TOUS, JOUR).
+    // Seule règle AVANT de cumul ou de nombre visant un téléphone en CI : R_CUMUL_JOUR_NUMERO (TOUS, JOUR) ;
+    // les règles APRÈS sont exclues (test suivant).
     expect(res.body.regles).toEqual([
       { regle: 'R_CUMUL_JOUR_NUMERO', periode: 'JOUR', mesure: 'CUMUL', cumul: 250_000, maximum: 500_000, reste: 250_000, taux: 50 },
     ]);
     const solde = await r.prisma.accumulation.findFirstOrThrow({ where: { valeurCible: num.e164, perimetre: 'TOUS', periode: 'JOUR' } });
     expect(solde.solde).toBe(190_000n); // 120 000 + 100 000 − 30 000
+  });
+
+  it('règles APRÈS exclues : leur plafond porte sur la part confirmée, pas sur le cumul affiché (provisoire compris)', async () => {
+    const apres = await r.prisma.regleAml.findMany({
+      where: { paysCode: 'CI', statut: 'ACTIF', moment: 'APRES', cible: 'TELEPHONE' },
+      orderBy: { code: 'asc' },
+      select: { code: true, cumulMax: true, nbMax: true },
+    });
+    // Le seed en a deux, avec un plafond de cumul ou de nombre par période : elles seraient candidates sans le filtre.
+    expect(apres).toEqual([
+      { code: 'R_CUMUL_CONFIRME_DEMO', cumulMax: 200_000n, nbMax: null },
+      { code: 'R_NB_CONFIRME_DEMO', cumulMax: null, nbMax: 2 },
+    ]);
+    const res = await conformite(r.app, 'resp.surveillance').get(url(num.national)).expect(200);
+    expect(res.body.regles.map((x: { regle: string }) => x.regle)).toEqual(['R_CUMUL_JOUR_NUMERO']);
   });
 
   it('agence visée par R_NB_AGENCE_HEURE (VISER) : la règle de nombre apparaît', async () => {

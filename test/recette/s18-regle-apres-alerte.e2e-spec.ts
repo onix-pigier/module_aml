@@ -1,7 +1,8 @@
 // Scénario 18 (évolution du 04/12/2026) : règle APRÈS de conséquence ALERTER, appliquée à la
 // confirmation REUSSIE sur les cumuls CONFIRMÉS uniquement.
 // R_CUMUL_CONFIRME_DEMO : cumul confirmé d'un numéro par jour ≤ 200 000 F, opérations à l'agence
-// AG_TOTAL_05 (VISER), tous services, périmètre TOUS. Une règle APRÈS ne bloque jamais.
+// AG_TOTAL_05 (VISER), retraits MTN_CASHOUT et ORANGE_CASHOUT (CONCERNER), périmètre PAYIN.
+// Une règle APRÈS ne bloque jamais.
 import { conformite, controle, demarrerApp, plateforme, remettreAZero, type Recette } from './support/app.js';
 import { demande, numeroCI } from './support/donnees.js';
 
@@ -31,7 +32,7 @@ describe('Scénario 18 — Règle APRÈS (ALERTER) sur le cumul confirmé', () =
     plateforme(r.app).post(`/aml/v1/evaluations/${refs[nom]}/confirm`, { statut }).expect(200);
   const journal = (nom: string) => r.prisma.evaluer.findUnique({ where: { transactionRef_regleCode: { transactionRef: refs[nom], regleCode: REGLE } } });
   const compteurJour = () =>
-    r.prisma.accumulation.findFirstOrThrow({ where: { typeCible: 'TELEPHONE', valeurCible: num.e164, perimetre: 'TOUS', periode: 'JOUR' } });
+    r.prisma.accumulation.findFirstOrThrow({ where: { typeCible: 'TELEPHONE', valeurCible: num.e164, perimetre: 'PAYIN', periode: 'JOUR' } });
 
   beforeAll(async () => {
     r = await demarrerApp();
@@ -96,12 +97,18 @@ describe('Scénario 18 — Règle APRÈS (ALERTER) sur le cumul confirmé', () =
     expect(await journal('T4')).toMatchObject({ valeurMesuree: 270_000n, taux: 135, resultat: 'VIOLEE' });
   });
 
-  it('T5 (20 000) échouée : aucune règle APRÈS, aucune alerte, aucune ligne EVALUER APRÈS', async () => {
+  it('T5 (20 000) échouée : aucune règle APRÈS, aucune alerte, aucune ligne EVALUER APRÈS ; réservation libérée', async () => {
+    const avant = (await compteurJour()).cumul;
     await evaluer('T5', 20_000);
+    expect((await compteurJour()).cumul).toBe(avant + 20_000n);
     const res = await confirmer('T5', 'ECHOUEE');
     expect(res.body).toEqual({ reference: refs.T5, statutOperationnel: 'ECHOUEE', reservations: 'LIBEREE', alertes: [] });
     expect(await journal('T5')).toBeNull();
     expect(await r.prisma.alerte.count({ where: { transactionRef: refs.T5 } })).toBe(0);
+    expect((await compteurJour()).cumul).toBe(avant);
+    const reservations = await r.prisma.alimenter.findMany({ where: { transactionRef: refs.T5 } });
+    expect(reservations.length).toBeGreaterThan(0);
+    expect(reservations.every((a) => a.etat === 'LIBEREE')).toBe(true);
   });
 
   it('après une réinitialisation du jour, une nouvelle réussite est mesurée à partir de 0', async () => {

@@ -180,7 +180,7 @@ describe('decider — cas limites', () => {
   });
 });
 
-describe('decider — RG 17 modifiée : règles ALERTER (évolution du 04/12/2026)', () => {
+describe('decider — règles ALERTER : alerte sans blocage (évolution du 04/12/2026)', () => {
   const alerter = (code: string, seuilSignalement: number | null = null): RegleMesurable => ({ ...regle(code, seuilSignalement), consequence: 'ALERTER' });
 
   it('mesure ALERTER violée à 150 % seule → AUTORISEE, score 150 (au-delà de 100), ELEVE, signalée', () => {

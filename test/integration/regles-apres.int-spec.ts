@@ -3,8 +3,11 @@
 //   réservation expire ensuite, puis le rejeu de la confirmation la recompte une seule fois ;
 // - concurrence : confirmations simultanées, confirmation et évaluation, BANNIR et inscription
 //   manuelle, confirmation et expiration ;
-// - règle APRÈS créée après l'évaluation (compteur absent) : NON_APPLICABLE, jamais de 500.
+// - règle APRÈS créée après l'évaluation (compteur absent) : NON_APPLICABLE, jamais de 500 ;
+// - confirmation d'une transaction encore invisible à la préparation : 500, jamais sans règles APRÈS ;
+// - la réponse ne rend que les alertes APRÈS ; ECHOUEE / ANNULEE n'appliquent aucune règle APRÈS.
 import { AccumulationsService } from '../../src/accumulations/accumulations.service.js';
+import { ConfirmationsService } from '../../src/confirmations/confirmations.service.js';
 import { conformite, demarrerApp, plateforme, remettreAZero, type Recette } from '../recette/support/app.js';
 import { demande, numeroCI } from '../recette/support/donnees.js';
 
@@ -25,7 +28,7 @@ describe('Règles APRÈS : tout ou rien, concurrence, compteur absent', () => {
   }
   const confirmer = (reference: string, statut = 'REUSSIE') => plateforme(r.app).post(`/aml/v1/evaluations/${reference}/confirm`, { statut });
   const compteurJour = (e164: string) =>
-    r.prisma.accumulation.findFirstOrThrow({ where: { typeCible: 'TELEPHONE', valeurCible: e164, perimetre: 'TOUS', periode: 'JOUR' } });
+    r.prisma.accumulation.findFirstOrThrow({ where: { typeCible: 'TELEPHONE', valeurCible: e164, perimetre: 'PAYIN', periode: 'JOUR' } });
 
   beforeAll(async () => {
     r = await demarrerApp();
@@ -126,8 +129,80 @@ describe('Règles APRÈS : tout ou rien, concurrence, compteur absent', () => {
     expect((await compteurJour(num.e164)).cumul).toBe(40_000n);
   });
 
-  // BANNIR sur un partenaire réseau : refusé par la base (RG 18, contrainte regle_bannir_sans_partenaire,
-  // test/integration/regles-contraintes.int-spec.ts) et signalé au démarrage ; plus de cas à confirmer ici.
+  // BANNIR sur un partenaire réseau : refusé par la base (un partenaire n'est jamais inscrit en liste
+  // noire : contrainte regle_bannir_sans_partenaire, test/integration/regles-contraintes.int-spec.ts) et
+  // signalé au démarrage ; plus de cas à confirmer ici.
+
+  it('transaction encore invisible à la préparation, transition réussie ensuite : 500, rien n’est confirmé ; le rejeu applique la règle', async () => {
+    const num = numeroCI();
+    const reference = await evaluer(num, 210_000, 'AG_TOTAL_05');
+    // Préparation hors verrou qui ne voit pas la transaction (confirmation envoyée avant la fin de l'évaluation).
+    const espion = vi.spyOn(r.app.get(ConfirmationsService) as unknown as { preparer: () => Promise<null> }, 'preparer').mockResolvedValueOnce(null);
+    await confirmer(reference).expect(500);
+    expect(espion).toHaveBeenCalledTimes(1);
+    expect(await r.prisma.transaction.findUniqueOrThrow({ where: { reference } })).toMatchObject({ statutOperationnel: 'EN_ATTENTE' });
+    expect((await r.prisma.alimenter.findMany({ where: { transactionRef: reference } })).every((a) => a.etat === 'PROVISOIRE')).toBe(true);
+    expect(await r.prisma.evaluer.count({ where: { transactionRef: reference, regleCode: REGLE_CUMUL } })).toBe(0);
+
+    const reprise = await confirmer(reference).expect(200);
+    expect(reprise.body.alertes).toEqual([expect.objectContaining({ consequence: 'ALERTE', motif: expect.stringContaining(`[${REGLE_CUMUL}]`) })]);
+  });
+
+  it.each(['ECHOUEE', 'ANNULEE'] as const)('%s d’une 3e opération à AG_TOTAL_06 : aucune règle APRÈS, aucune inscription en liste noire', async (statut) => {
+    const num = numeroCI();
+    await confirmer(await evaluer(num, 10_000, 'AG_TOTAL_06')).expect(200);
+    await confirmer(await evaluer(num, 11_000, 'AG_TOTAL_06')).expect(200);
+    const troisieme = await evaluer(num, 12_000, 'AG_TOTAL_06');
+    const res = await confirmer(troisieme, statut).expect(200);
+    expect(res.body).toEqual({ reference: troisieme, statutOperationnel: statut, reservations: 'LIBEREE', alertes: [] });
+    expect(await r.prisma.evaluer.count({ where: { transactionRef: troisieme, regleCode: REGLE_NB } })).toBe(0);
+    expect(await r.prisma.alerte.count({ where: { regleCode: REGLE_NB } })).toBe(0);
+    expect(await r.prisma.listeNoire.count()).toBe(0);
+  });
+
+  it('ANNULEE au-delà du plafond confirmé (250 000 / 200 000) : aucune règle APRÈS, réservation libérée', async () => {
+    const num = numeroCI();
+    const reference = await evaluer(num, 250_000, 'AG_TOTAL_05');
+    expect((await compteurJour(num.e164)).cumul).toBe(250_000n);
+    const res = await confirmer(reference, 'ANNULEE').expect(200);
+    expect(res.body).toEqual({ reference, statutOperationnel: 'ANNULEE', reservations: 'LIBEREE', alertes: [] });
+    expect(await r.prisma.evaluer.count({ where: { transactionRef: reference, regleCode: REGLE_CUMUL } })).toBe(0);
+    expect(await r.prisma.alerte.count({ where: { transactionRef: reference } })).toBe(0);
+    expect((await compteurJour(num.e164)).cumul).toBe(0n);
+    expect((await r.prisma.alimenter.findMany({ where: { transactionRef: reference } })).every((a) => a.etat === 'LIBEREE')).toBe(true);
+  });
+
+  describe('la réponse de confirmation ne rend que les alertes des règles APRÈS', () => {
+    const REGLE_AVANT = 'R_TEST_ALERTER_AVANT';
+    beforeEach(async () => {
+      await r.prisma.regleAml.create({
+        data: {
+          code: REGLE_AVANT, famille: 'INTERNE', intitule: 'Retrait de test au-delà de 10 000 F', perimetre: 'PAYIN', moment: 'AVANT',
+          montantMax: 10_000n, cible: 'TELEPHONE', consequence: 'ALERTER', statut: 'ACTIF', paysCode: 'CI',
+          concerner: { create: [{ serviceCode: 'MTN_CASHOUT' }] },
+          viser: { create: [{ agenceCode: 'AG_TOTAL_05' }] },
+        },
+      });
+    });
+    afterEach(async () => {
+      await remettreAZero(r); // ALERTE et EVALUER référencent la règle de test
+      await r.prisma.regleAml.deleteMany({ where: { code: REGLE_AVANT } });
+    });
+
+    it('alerte ALERTER de l’évaluation absente de la réponse ; seule l’alerte APRÈS y figure, aussi au rejeu', async () => {
+      const num = numeroCI();
+      const t1 = await evaluer(num, 150_000, 'AG_TOTAL_05');
+      expect(await r.prisma.alerte.count({ where: { transactionRef: t1, regleCode: REGLE_AVANT } })).toBe(1);
+      expect((await confirmer(t1).expect(200)).body.alertes).toEqual([]);
+
+      const t2 = await evaluer(num, 60_000, 'AG_TOTAL_05');
+      const res = await confirmer(t2).expect(200);
+      const apres = await r.prisma.alerte.findFirstOrThrow({ where: { transactionRef: t2, regleCode: REGLE_CUMUL } });
+      expect(res.body.alertes).toEqual([{ numero: apres.numero, consequence: 'ALERTE', motif: apres.motif, listeNoire: null }]);
+      expect(await r.prisma.alerte.count({ where: { transactionRef: t2 } })).toBe(2); // ALERTER (avant) + APRÈS
+      expect((await confirmer(t2).expect(200)).body).toEqual(res.body);
+    });
+  });
 
   describe('règle APRÈS créée après l’évaluation (compteur PARTENAIRE absent)', () => {
     const REGLE = 'R_TEST_APRES_PARTENAIRE';
