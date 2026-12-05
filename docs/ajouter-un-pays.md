@@ -6,7 +6,7 @@ Le module est multi-pays sans modification du code : chaque pays a sa devise et 
 
 1. **Le pays et sa devise** : tous les plafonds de ses règles sont exprimés dans cette devise (RG 12). Une transaction de ce pays déclarée dans une autre devise est refusée (422, RG 15).
 2. **La règle technique de liste noire** `R_LISTE_NOIRE_<pays>` : obligatoire (écart assumé « alerte rattachée à une règle au niveau physique » : toute alerte porte une règle, y compris l'alerte d'une partie listée). Sans elle, l'API signale au démarrage une erreur qui nomme le pays, et une partie listée de ce pays reçoit une erreur 500 sans verdict, jamais une autorisation. Les autres pays continuent de fonctionner.
-3. **Les règles AML du pays**, avec leurs plafonds dans la devise du pays et les services concernés (CONCERNER). Un pays jugé plus risqué reçoit des règles plus strictes : plafonds plus bas, délai plus long, conséquence `BANNIR` plus tôt.
+3. **Les règles AML du pays**, avec leurs plafonds dans la devise du pays et les services concernés (CONCERNER). Un pays jugé plus risqué reçoit des règles plus strictes : plafonds plus bas, délai plus long, conséquence `BANNIR` plus tôt. La base refuse une règle incohérente (contraintes de `regle_aml`) : règle APRÈS de conséquence `BLOQUER` ou sans période, règle APRÈS qui mesure autre chose que le nombre ou le cumul, règle `BANNIR` ciblant un partenaire, règle d'écart incomplète (RG 17 à 19).
 
 Les services, partenaires et agences sont communs ; la liste noire aussi (un numéro listé est bloqué dans tous les pays).
 

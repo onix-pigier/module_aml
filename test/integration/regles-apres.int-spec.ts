@@ -126,37 +126,8 @@ describe('Règles APRÈS : tout ou rien, concurrence, compteur absent', () => {
     expect((await compteurJour(num.e164)).cumul).toBe(40_000n);
   });
 
-  describe('règle APRÈS BANNIR sur un partenaire (aucune inscription possible)', () => {
-    const REGLE = 'R_TEST_APRES_BANNIR_PART';
-    afterEach(async () => {
-      await remettreAZero(r); // EVALUER et ALERTE référencent la règle de test
-      await r.prisma.regleAml.deleteMany({ where: { code: REGLE } });
-    });
-
-    it('violée à la confirmation : alerte ALERTE (jamais BLOCAGE : l’opération est déjà exécutée), aucune inscription', async () => {
-      // Règle active AVANT les évaluations : les compteurs PARTENAIRE sont alors tenus.
-      await r.prisma.regleAml.create({
-        data: {
-          code: REGLE, famille: 'INTERNE', intitule: 'Au plus 1 retrait réussi par jour pour un partenaire (test)', perimetre: 'TOUS', moment: 'APRES',
-          periode: 'JOUR', nbMax: 1, cible: 'PARTENAIRE', consequence: 'BANNIR', statut: 'ACTIF', paysCode: 'CI',
-          concerner: { create: [{ serviceCode: 'MTN_CASHOUT' }] },
-        },
-      });
-      const premiere = await evaluer(numeroCI(), 10_000, 'AG_TOTAL_01');
-      const seconde = await evaluer(numeroCI(), 11_000, 'AG_TOTAL_01');
-      expect((await confirmer(premiere).expect(200)).body.alertes).toEqual([]);
-      const res = await confirmer(seconde).expect(200);
-      expect(res.body.alertes).toEqual([
-        {
-          numero: expect.any(String),
-          consequence: 'ALERTE',
-          motif: `[${REGLE}] Au plus 1 retrait réussi par jour pour un partenaire (test) — PARTENAIRE PART_TOTAL — Nombre de transactions : 2 pour un maximum de 1`,
-          listeNoire: null,
-        },
-      ]);
-      expect(await r.prisma.listeNoire.count()).toBe(0);
-    });
-  });
+  // BANNIR sur un partenaire réseau : refusé par la base (RG 18, contrainte regle_bannir_sans_partenaire,
+  // test/integration/regles-contraintes.int-spec.ts) et signalé au démarrage ; plus de cas à confirmer ici.
 
   describe('règle APRÈS créée après l’évaluation (compteur PARTENAIRE absent)', () => {
     const REGLE = 'R_TEST_APRES_PARTENAIRE';

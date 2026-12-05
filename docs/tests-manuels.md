@@ -56,7 +56,7 @@ Attendu : 409.
 curl -s -X POST "$BASE/evaluations/TRX-001/confirm" -H "x-api-key: $CLE" -H 'content-type: application/json' -d '{"statut":"REUSSIE"}'
 ```
 
-Attendu : `{"reference":"TRX-001","statutOperationnel":"REUSSIE","reservations":"CONFIRMEE"}`. `ECHOUEE` ou `ANNULEE` libère au contraire la réservation (scénario 8).
+Attendu : `{"reference":"TRX-001","statutOperationnel":"REUSSIE","reservations":"CONFIRMEE","alertes":[]}`. `alertes` contient les alertes des règles APRÈS franchies à cette confirmation (scénarios 18 et 19, annexe 4) ; `ECHOUEE` ou `ANNULEE` libère au contraire la réservation (scénario 8), sans règle APRÈS. Une erreur (500 ou 503) n'enregistre rien : rejouer la confirmation.
 
 ### Évaluation bloquée (scénario 4)
 

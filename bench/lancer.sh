@@ -3,7 +3,9 @@
 #  - application compilée dans son conteneur (Dockerfile), base dédiée aml_bench sur le PostgreSQL
 #    du docker-compose.yml (port 5436, jamais la base de développement ni celle de la recette) ;
 #  - client k6 dans un autre conteneur (autre processus) ;
-#  - 1. échauffement 10 s non mesuré ; 2. charge normale 10 req/s × 60 s ; 3. scénario 12.
+#  - 1. échauffement 10 s non mesuré ; 2. charge normale 10 req/s × 60 s ; 3. scénario 12 ;
+#    4. évaluer puis confirmer 10 opérations/s × 60 s (règles APRÈS à la confirmation).
+# Volume (10 millions de transactions, profil de la règle d'écart) : bench/volume.sh.
 # Usage : docker compose up -d && bench/lancer.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -55,4 +57,7 @@ k6 c charge.js
 echo "• Scénario 12"
 vider
 k6 s s12.js
-echo "Détail : $RESULTATS/charge.json, $RESULTATS/s12.json"
+echo "• Évaluer puis confirmer"
+vider
+k6 f confirmation.js
+echo "Détail : $RESULTATS/charge.json, $RESULTATS/s12.json, $RESULTATS/confirmation.json"

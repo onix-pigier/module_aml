@@ -82,6 +82,18 @@ describe('REGLE_AML : contraintes des règles APRÈS et des règles d’écart',
     await refusee({ ...APRES, ...c }, 'regle_apres_mesures');
   });
 
+  it.each<[string, Colonnes]>([
+    ['AVANT', { conseq: 'BANNIR', cible: 'PARTENAIRE' }],
+    ['APRÈS', { ...APRES, conseq: 'BANNIR', cible: 'PARTENAIRE' }],
+  ])('règle %s BANNIR ciblant un partenaire → refusée (regle_bannir_sans_partenaire)', async (_moment, c) => {
+    await refusee(c, 'regle_bannir_sans_partenaire');
+  });
+
+  it('BLOQUER ou ALERTER ciblant un partenaire : acceptées', async () => {
+    await inserer({ cible: 'PARTENAIRE' });
+    await inserer({ ...APRES, cible: 'PARTENAIRE' });
+  });
+
   it('APRÈS qui mesure un cumul sans période → refusée (regle_apres_periode)', async () => {
     await refusee({ ...APRES, periode: null }, 'regle_apres_periode');
     await refusee({ ...APRES, periode: null, cumMax: null, nbMax: 2 }, 'regle_apres_periode');

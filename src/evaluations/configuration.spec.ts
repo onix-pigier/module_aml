@@ -37,6 +37,11 @@ describe('anomaliesDeRegles — vérification de configuration au démarrage', (
     ).toEqual([]);
   });
 
+  it.each(['AVANT', 'APRES'] as const)('règle %s BANNIR ciblant un partenaire → signalée', (moment) => {
+    const r = regle({ code: 'R_PART', moment, consequence: 'BANNIR', cible: 'PARTENAIRE', seuilSignalement: null });
+    expect(anomaliesDeRegles([r])).toEqual(['R_PART : une règle BANNIR ne cible jamais un partenaire réseau']);
+  });
+
   it('règle APRÈS de conséquence BLOQUER → signalée, nommée', () => {
     expect(anomaliesDeRegles([regle({ code: 'R_APRES_BLOQUANTE', ...APRES, consequence: 'BLOQUER' })])).toEqual([
       'R_APRES_BLOQUANTE : une règle APRES ne peut pas avoir la conséquence BLOQUER',

@@ -71,8 +71,9 @@ export async function creerAlertes(
     }
     const alerte = await tx.alerte.create({
       data: {
-        // Après l'exécution (règles APRÈS), rien n'est bloqué : une règle BANNIR sans inscription possible
-        // (cible PARTENAIRE) produit une alerte ALERTE, jamais BLOCAGE.
+        // Après l'exécution (règles APRÈS), rien n'est bloqué : jamais d'alerte BLOCAGE. Le seul cas d'une
+        // règle BANNIR sans inscription (cible PARTENAIRE) est refusé par la base depuis la RG 18
+        // (regle_bannir_sans_partenaire) : défense en profondeur.
         consequence: listeNoire ? 'BANNISSEMENT' : m.regle.consequence === 'ALERTER' || apresExecution ? 'ALERTE' : 'BLOCAGE',
         motif,
         transactionRef: reference,

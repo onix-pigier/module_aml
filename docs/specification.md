@@ -19,7 +19,7 @@ La spécification décrit ce que le module doit faire (besoins fonctionnels), le
 | **BF1**  | **Évaluer une transaction avant son exécution**     | Recevoir la demande de la plateforme (POST /aml/v1/evaluations) et rendre un verdict AUTORISÉE ou BLOQUÉE, avec score, motifs et détail des contrôles.                                              |
 | **BF2**  | **Vérifier la demande**                             | Contrôler la clé d’API, les champs obligatoires, le pays actif, la devise du pays et la cohérence entre la nature de l’opération et le type du service ; rejeter sans verdict une demande invalide. |
 | **BF3**  | **Contrôler les parties**                           | Rechercher en liste noire les numéros, agences et identités (nom, prénom et date de naissance) des deux côtés de la transaction, sur des données normalisées.                                       |
-| **BF4**  | **Appliquer les règles AML du pays**                | Mesurer, pour chaque règle active, le montant unitaire, le nombre et le cumul de transactions par période, la répétition d’un même montant et le délai minimal.                                     |
+| **BF4**  | **Appliquer les règles AML du pays**                | Mesurer, pour chaque règle active, le montant unitaire, le nombre et le cumul de transactions par période, l’écart au montant habituel de la cible, la répétition d’un même montant et le délai minimal. |
 | **BF5**  | **Calculer le score et signaler**                   | Retenir comme score le taux de consommation le plus élevé ; signaler une transaction autorisée qui atteint le seuil de signalement d’une règle.                                                     |
 | **BF6**  | **Générer les alertes**                             | Créer une alerte par règle violée et par cible ; inscrire automatiquement en liste noire la cible d’une règle d’interdiction (conséquence technique `BANNIR`).                                                                       |
 | **BF7**  | **Gérer les accumulations**                         | Réserver provisoirement les cumuls, les confirmer ou les libérer selon la réponse de la plateforme, et libérer les réservations expirées.                                                           |
@@ -27,6 +27,7 @@ La spécification décrit ce que le module doit faire (besoins fonctionnels), le
 | **BF9**  | **Administrer les accumulateurs**                   | Consulter les cumuls d’une cible par heure, jour, semaine et mois ; réinitialiser des compteurs avec un motif obligatoire, en traçant l’auteur et la date.                                          |
 | **BF10** | **Gérer la liste noire**                            | Inscrire une cible manuellement ; lever une inscription en deux étapes, par deux personnes distinctes.                                                                                              |
 | **BF11** | **Consulter les alertes et transactions signalées** | Mettre à disposition, par les routes de consultation et l’outil d’exploitation /admin, les alertes (filtrables par statut et agence) et les transactions proches des plafonds.                     |
+| **BF12** | **Contrôler après l’exécution**                     | À la confirmation REUSSIE, appliquer les règles marquées APRÈS sur les cumuls confirmés ; produire des alertes ou bannir la cible, sans revenir sur la transaction exécutée. |
 
 ##### b- Besoins non fonctionnels
 
@@ -42,7 +43,7 @@ La spécification décrit ce que le module doit faire (besoins fonctionnels), le
 | **Maintenabilité**        | Règles paramétrables sans modification du code ; code modulaire (un module par domaine) et typé.                                                 |
 | **Portabilité**           | Exécution identique sur tout serveur Linux grâce à Docker ; base PostgreSQL standard.                                                            |
 | **Interopérabilité**      | API REST en JSON, documentée selon la norme OpenAPI (Swagger), utilisable par toute plateforme.                                                  |
-| **Testabilité**           | Seize scénarios de recette rejoués automatiquement à chaque modification du code.                                                                |
+| **Testabilité**           | Dix-neuf scénarios de recette rejoués automatiquement à chaque modification du code.                                                             |
 
 ##### c- Fonctionnement du module par niveau
 
@@ -55,9 +56,9 @@ Une transaction traverse les niveaux dans l’ordre ; dès qu’un niveau conclu
 | 1        | **Réception et vérification** | Clé d’API, champs obligatoires, pays actif, devise, cohérence nature / service, idempotence.                              | Demande conforme ou rejet (400, 401, 409, 422) |
 | 2        | **Contrôle des parties**      | Recherche en liste noire du téléphone, de l’agence et de l’identité, de part et d’autre de la transaction.                | Partie listée : BLOQUÉE                        |
 | 3        | **Application des règles**    | Chargement des règles actives du pays, verrouillage des compteurs, mesures (montant, nombre, cumul, répétition, délai).   | Taux de consommation par règle                 |
-| 4        | **Décision**                  | Verdict (une seule mesure violée suffit à bloquer), score et signalement.                                                 | AUTORISÉE ou BLOQUÉE, score                    |
+| 4        | **Décision**                  | Verdict (une seule mesure violée d’une règle BLOQUER ou BANNIR suffit à bloquer ; une règle ALERTER alerte sans bloquer), score et signalement. | AUTORISÉE ou BLOQUÉE, score                    |
 | 5        | **Alertes et journalisation** | Alertes de blocage ou de bannissement, inscription automatique en liste noire, journal de l’évaluation.                   | Alertes, évaluation tracée                     |
-| 6        | **Après l’exécution**         | Confirmation (REUSSIE) ou libération (ECHOUEE, ANNULEE) des cumuls réservés ; expiration des réservations non confirmées. | Cumuls à jour                                  |
+| 6        | **Après l’exécution**         | Confirmation (REUSSIE) ou libération (ECHOUEE, ANNULEE) des cumuls réservés ; contrôle a posteriori par les règles APRÈS ; expiration des réservations non confirmées. | Cumuls à jour                                  |
 | 7        | **Administration**            | Consultation des cumuls, réinitialisation tracée, gestion de la liste noire, suivi des alertes.                           | Actions d’exploitation tracées (auteur nommé)  |
 
 ##### d- Les parcours
@@ -118,4 +119,4 @@ Les autres intervenants ne sont pas des acteurs de la conception :
 
 - pas de déclaration automatique à la CENTIF-CI ; les alertes sont consultables par l’API et traitées hors du module ;
 
-- règles chargées par le jeu de données initial (pas encore d’écran de gestion des règles) ; seules les règles de contrôle « avant » sont exécutées.
+- règles chargées par le jeu de données initial (pas encore d’écran de gestion des règles) ; les règles « après » sont exécutées à la confirmation ; profil habituel calculé pour les numéros de téléphone seulement (agences et partenaires en évolution) ; le seuil de solde est exclu.

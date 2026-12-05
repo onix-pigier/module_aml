@@ -1,6 +1,6 @@
 # Évolutions (V2) et limites connues de la V1
 
-Décisions du 30/11/2026, après revue par les agents du projet (architect, code-reviewer, database-specialist, test-engineer). Chaque évolution change le MLD ou le contrat d'API du mémoire : elle est volontairement hors V1.
+Décisions du 30/11/2026, après revue par les agents du projet (architect, code-reviewer, database-specialist, test-engineer). Chaque évolution change le MLD ou le contrat d'API du mémoire : elle est volontairement hors V1. L'ancienne évolution « écart au profil habituel » est réalisée en V1 depuis le 04/12/2026 (RG 19, pour les numéros de téléphone) ; l'évolution 2 en décrit la suite.
 
 ## Évolutions proposées
 
@@ -10,15 +10,15 @@ Décisions du 30/11/2026, après revue par les agents du projet (architect, code
 - **Proposition** : porter sur `PAYS` le nombre de décimales de la devise (ISO 4217 : 0 pour XOF, 2 pour USD, 3 pour certaines devises) ; exprimer montants et plafonds en unités mineures (entiers, toujours sans flottant) ; convertir à la réception et à l'affichage.
 - **Impact** : colonne `PAYS`, annexes 1 à 3, dictionnaire.
 
-### 2. Règle comportementale « écart au profil habituel »
+### 2. Profil habituel des agences et des partenaires, écart après l'exécution
 
-- **Besoin** : bloquer ou signaler une transaction qui dépasse ×1,5, ×2 ou ×3 le montant, le cumul ou le volume habituel du client sur la même période.
+- **État V1** (évolution du 04/12/2026, RG 19) : la règle d'écart est contrôlée avant l'exécution, pour un numéro de téléphone seulement. Le profil (transactions REUSSIE du numéro, même pays, même périmètre, fenêtre glissante mesurée à l'heure du module) est calculé depuis `TRANSACTION` avec les index existants (numéro, `dateEval_Trans`) ; mesures sur 10 millions de transactions : `docs/performance.md`.
+- **Besoin** : le même contrôle pour une agence ou un partenaire, et un contrôle de l'écart après l'exécution.
 - **Proposition** :
-  - nouveau plafond de règle `facteurProfil` (par exemple 200 = 200 %) ;
-  - profil = moyenne des N dernières tranches **closes** de la même période, calculée depuis `TRANSACTION` (transactions confirmées), et non depuis `ACCUMULATION` : une réinitialisation remet le confirmé à zéro et fausserait la moyenne ;
-  - historique minimal (par exemple 3 tranches) avant d'appliquer la règle, sinon un nouveau client serait jugé sur un profil vide ;
-  - taux = valeur ÷ (profil × facteur) × 100, avec le même moteur de score.
-- **Impact** : colonne `REGLE_AML`, mesure nouvelle au niveau 3, dictionnaire, recette.
+  - agence : ajouter la date à `IMPLIQUER` et un index (agence, date). Sans cela, le profil d'une agence lit tout son historique (environ 550 000 lignes en 5 ans pour une agence à 300 opérations par jour) ;
+  - partenaire : index (`code_Part`, `dateEval_Trans`) ; coût estimé de 30 à 150 ms par évaluation pour un partenaire dominant, payé sous le verrou de ses compteurs ;
+  - écart après l'exécution : même calcul à la confirmation REUSSIE (règle APRÈS).
+- **Impact** : MLD (`IMPLIQUER`), contrainte `regle_ecart_coherente`, recette.
 
 ### 3. Pays de destination
 
@@ -42,4 +42,7 @@ Décisions du 30/11/2026, après revue par les agents du projet (architect, code
 - **Réinitialisation à cheval sur un changement de tranche** : la confirmation recalcule les tranches en cours. Un aperçu à 10:59:58 et une confirmation à 11:00:02 ne visent pas la même heure. Le résultat avant / après montre les tranches réellement remises à zéro, et la trace (`dateReinit_Acc`, auteur, motif) reste exacte. L'interface `/admin` signale le décalage.
 - **Délai minimal** : deux évaluations d'un même numéro de part et d'autre d'un lundi 1er à 00:00 UTC ne partagent aucun compteur.
 - **Double validation des levées** : le nom de l'utilisateur (`x-utilisateur`) est déclaratif ; la séparation des personnes repose sur la gestion des clés d'API et des comptes côté InTouch.
+- **Transaction exécutée jamais confirmée** : elle échappe aux règles APRÈS (RG 18) ; sa réservation expire au bout de `RESERVATION_TTL_SECONDES` (900 s) et son montant sort des cumuls jusqu'à une confirmation tardive, qui le recompte.
+- **Erreur persistante des règles APRÈS** : une erreur persistante des règles APRÈS empêche les confirmations ; les cumuls restent sous-évalués jusqu'au rejeu. La confirmation est en tout ou rien (500 ou 503, transaction EN_ATTENTE, réservations PROVISOIRE) ; après l'expiration, le rejeu recompte la réservation une seule fois.
+- **Profil habituel** : calculé pour les numéros de téléphone seulement (agences et partenaires : évolution 2).
 - **Partie inscrite deux fois** : une inscription en levée demandée et un bannissement automatique plus récent donnent deux inscriptions en vigueur, donc deux alertes au contrôle des parties (une par inscription, RG 9). C'est voulu : la levée en cours n'efface pas le bannissement récent.
