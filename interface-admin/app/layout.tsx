@@ -5,8 +5,8 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Module AML — Administration des accumulateurs',
-  description: 'Consultation des cumuls et réinitialisation tracée des accumulateurs (exploitation).',
+  title: 'Module AML — Exploitation',
+  description: 'Outil d’exploitation du module AML : cumuls et réinitialisation tracée, alertes, transactions signalées, liste noire.',
   robots: { index: false, follow: false },
 };
 
