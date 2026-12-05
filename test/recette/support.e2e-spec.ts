@@ -12,10 +12,10 @@ describe('Support de recette', () => {
     await r.app.close();
   });
 
-  it('le seed est chargé : 11 règles, 5 services, 6 agences', async () => {
-    expect(await r.prisma.regleAml.count()).toBe(11);
+  it('le seed est chargé : 13 règles, 5 services, 8 agences', async () => {
+    expect(await r.prisma.regleAml.count()).toBe(13);
     expect(await r.prisma.service.count()).toBe(5);
-    expect(await r.prisma.agence.count()).toBe(6);
+    expect(await r.prisma.agence.count()).toBe(8);
   });
 
   it('remet à zéro les données transactionnelles, conserve le référentiel et recale l’horloge', async () => {
@@ -25,7 +25,7 @@ describe('Support de recette', () => {
     r.horloge.avancer(3600);
     await remettreAZero(r);
     expect(await r.prisma.accumulation.count()).toBe(0);
-    expect(await r.prisma.regleAml.count()).toBe(11);
+    expect(await r.prisma.regleAml.count()).toBe(13);
     expect(r.horloge.maintenant()).toEqual(DEBUT_RECETTE);
   });
 

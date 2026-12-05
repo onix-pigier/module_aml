@@ -1,6 +1,6 @@
 // Jeu de données initial (données de démonstration, sans paiement réel — mémoire, chap. II §VI-1-g).
 // Valeurs : docs/recette.md, section « Jeu de données initial ». Elles doivent reproduire
-// exactement les résultats des scénarios de recette (1 à 16, puis 17 pour la règle d'écart).
+// exactement les résultats des scénarios de recette (1 à 16 ; 17 : règle d'écart ; 18 et 19 : règles APRÈS).
 //
 // Exécuté par `npx prisma db seed` (Node exécute le TypeScript directement).
 // SQL brut via `pg` : les colonnes portent les noms du MLD (docs/modele.md).
@@ -39,6 +39,9 @@ const AGENCES = [
   { code: 'AG_TOTAL_99', libelle: 'Total — agence 99 (fermée)', partenaire: 'PART_TOTAL', statut: 'INACTIF' },
   // Agence de démonstration de la règle d'écart (scénario 17) : aucun autre scénario ne l'utilise.
   { code: 'AG_TOTAL_04', libelle: 'Total — agence 04 (démo écart)', partenaire: 'PART_TOTAL', statut: 'ACTIF' },
+  // Agences de démonstration des règles APRÈS (scénarios 18 et 19).
+  { code: 'AG_TOTAL_05', libelle: 'Total — agence 05 (démo APRÈS)', partenaire: 'PART_TOTAL', statut: 'ACTIF' },
+  { code: 'AG_TOTAL_06', libelle: 'Total — agence 06 (démo APRÈS)', partenaire: 'PART_TOTAL', statut: 'ACTIF' },
 ];
 
 interface Regle {
@@ -47,6 +50,8 @@ interface Regle {
   famille: 'REGLEMENTAIRE' | 'INTERNE';
   intitule: string;
   perimetre: Perimetre;
+  /** AVANT par défaut ; APRES : contrôlée à la confirmation REUSSIE, sur les cumuls confirmés (jamais BLOQUER). */
+  moment?: 'AVANT' | 'APRES';
   periode: 'HEURE' | 'JOUR' | 'SEMAINE' | 'MOIS' | null;
   nbMax?: number;
   cumulMax?: number;
@@ -120,6 +125,20 @@ const REGLES: Regle[] = [
     perimetre: 'PAYIN', periode: null, cible: 'TELEPHONE',
     consequence: 'ALERTER', seuilSig: null, services: ['MTN_CASHOUT'], agences: ['AG_TOTAL_04'],
     ecart: { facteur: 300, fenetre: 30, histMin: 3 },
+  },
+  {
+    // Démonstration d'une règle APRÈS ALERTER (scénario 18) : VISER AG_TOTAL_05 l'isole des autres scénarios.
+    code: 'R_CUMUL_CONFIRME_DEMO', pays: 'CI', famille: 'INTERNE',
+    intitule: 'Un numéro ne doit pas dépasser 200 000 F de retraits confirmés par jour',
+    perimetre: 'TOUS', moment: 'APRES', periode: 'JOUR', cumulMax: 200_000, cible: 'TELEPHONE',
+    consequence: 'ALERTER', seuilSig: null, services: TOUS_SERVICES, agences: ['AG_TOTAL_05'],
+  },
+  {
+    // Démonstration d'une règle APRÈS BANNIR (scénario 19) : VISER AG_TOTAL_06.
+    code: 'R_NB_CONFIRME_DEMO', pays: 'CI', famille: 'INTERNE',
+    intitule: 'Un numéro ne doit pas dépasser 2 retraits réussis par heure',
+    perimetre: 'PAYIN', moment: 'APRES', periode: 'HEURE', nbMax: 2, cible: 'TELEPHONE',
+    consequence: 'BANNIR', seuilSig: null, services: ['MTN_CASHOUT', 'ORANGE_CASHOUT'], agences: ['AG_TOTAL_06'],
   },
   {
     code: 'R_LISTE_NOIRE_CI', pays: 'CI', famille: 'INTERNE',
@@ -216,10 +235,10 @@ try {
       `INSERT INTO regle_aml ("code_Reg", "fam_Reg", "int_Reg", "perim_Reg", "moment_Reg", "period_Reg",
          "nbMax_Reg", "cumMax_Reg", "montMax_Reg", "serie_Reg", "delai_Reg", "cible_Reg", "conseq_Reg",
          "seuilSig_Reg", "stat_Reg", "code_Pays", "facteur_Reg", "fenetre_Reg", "histMin_Reg")
-       VALUES ($1, $2, $3, $4, 'AVANT', $5, $6, $7, $8, $9, $10, $11, $12, $13, 'ACTIF', $14, $15, $16, $17)
+       VALUES ($1, $2, $3, $4, $18, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'ACTIF', $14, $15, $16, $17)
        ON CONFLICT ("code_Reg") DO UPDATE SET
          "fam_Reg" = EXCLUDED."fam_Reg", "int_Reg" = EXCLUDED."int_Reg", "perim_Reg" = EXCLUDED."perim_Reg",
-         "moment_Reg" = 'AVANT', "period_Reg" = EXCLUDED."period_Reg", "nbMax_Reg" = EXCLUDED."nbMax_Reg",
+         "moment_Reg" = EXCLUDED."moment_Reg", "period_Reg" = EXCLUDED."period_Reg", "nbMax_Reg" = EXCLUDED."nbMax_Reg",
          "cumMax_Reg" = EXCLUDED."cumMax_Reg", "montMax_Reg" = EXCLUDED."montMax_Reg",
          "serie_Reg" = EXCLUDED."serie_Reg", "delai_Reg" = EXCLUDED."delai_Reg", "cible_Reg" = EXCLUDED."cible_Reg",
          "conseq_Reg" = EXCLUDED."conseq_Reg", "seuilSig_Reg" = EXCLUDED."seuilSig_Reg", "stat_Reg" = 'ACTIF',
@@ -229,7 +248,7 @@ try {
         r.code, r.famille, r.intitule, r.perimetre, r.periode,
         r.nbMax ?? null, r.cumulMax ?? null, r.montantMax ?? null, r.serieMax ?? null, r.delai ?? null,
         r.cible, r.consequence, r.seuilSig, r.pays,
-        r.ecart?.facteur ?? null, r.ecart?.fenetre ?? null, r.ecart?.histMin ?? null,
+        r.ecart?.facteur ?? null, r.ecart?.fenetre ?? null, r.ecart?.histMin ?? null, r.moment ?? 'AVANT',
       ],
     );
     for (const table of ['concerner', 'viser', 'encadrer']) {

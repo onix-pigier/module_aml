@@ -51,6 +51,10 @@ describe('anomaliesDeRegles — vérification de configuration au démarrage', (
     expect(anomaliesDeRegles([regle({ ...APRES, ...surcharge })])).toEqual(['R_TEST : une règle APRES ne mesure que le nombre et le cumul confirmés']);
   });
 
+  it('règle APRÈS sans période → signalée (elle ferait échouer les confirmations)', () => {
+    expect(anomaliesDeRegles([regle({ ...APRES, periode: null })])).toEqual(['R_TEST : une règle APRES mesure sur une période']);
+  });
+
   it('règle APRÈS avec seuil de signalement → signalée', () => {
     expect(anomaliesDeRegles([regle({ ...APRES, seuilSignalement: 80 })])).toEqual(['R_TEST : une règle APRES n’a pas de seuil de signalement']);
   });

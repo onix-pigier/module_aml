@@ -2,8 +2,8 @@ import type { ConsequenceRegle, MomentControle, Periode, TypeCible } from '../ge
 
 /**
  * Vérification de configuration des règles au démarrage (évolution du 04/12/2026). Mêmes règles que
- * les contraintes SQL de REGLE_AML (migration 20261204100100_regles_apres_ecart) : tant qu'elles
- * existent, aucune règle ne peut être signalée ici. La vérification protège une base restaurée ou
+ * les contraintes SQL de REGLE_AML (migrations 20261204100100_regles_apres_ecart et
+ * 20261205080000_regle_apres_periode) : tant qu'elles existent, aucune règle ne peut être signalée ici. La vérification protège une base restaurée ou
  * migrée sans ces contraintes. Fonction pure.
  */
 export interface RegleAVerifier {
@@ -34,6 +34,8 @@ export function anomaliesDeRegles(regles: readonly RegleAVerifier[]): string[] {
         raisons.push('une règle APRES ne mesure que le nombre et le cumul confirmés');
       }
       if (r.seuilSignalement !== null) raisons.push('une règle APRES n’a pas de seuil de signalement');
+      // Sans période, la règle ferait échouer toutes les confirmations REUSSIE où elle s'applique (tout ou rien).
+      if ((r.nbMax !== null || r.cumulMax !== null) && r.periode === null) raisons.push('une règle APRES mesure sur une période');
     }
     const ecart = [r.facteurProfil, r.fenetreJours, r.historiqueMin];
     if (ecart.some((v) => v !== null)) {

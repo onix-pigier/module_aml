@@ -82,6 +82,11 @@ describe('REGLE_AML : contraintes des règles APRÈS et des règles d’écart',
     await refusee({ ...APRES, ...c }, 'regle_apres_mesures');
   });
 
+  it('APRÈS qui mesure un cumul sans période → refusée (regle_apres_periode)', async () => {
+    await refusee({ ...APRES, periode: null }, 'regle_apres_periode');
+    await refusee({ ...APRES, periode: null, cumMax: null, nbMax: 2 }, 'regle_apres_periode');
+  });
+
   it.each<[string, Colonnes]>([
     ['incomplète (sans historique minimal)', { histMin: null }],
     ['incomplète (facteur seul)', { fenetre: null, histMin: null }],

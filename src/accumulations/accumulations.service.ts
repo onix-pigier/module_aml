@@ -183,6 +183,35 @@ export class AccumulationsService {
   }
 
   /**
+   * Part confirmée des compteurs alimentés par une transaction (règles APRÈS, évolution du
+   * 04/12/2026) : nombre et cumul moins les réservations encore PROVISOIRE de chaque compteur.
+   * Sans réinitialisation, c'est exactement la somme des réservations CONFIRMEE (cumul_Acc = provisoire
+   * + confirmé par construction : reserver, liberer, confirmer) ; après une réinitialisation, c'est la
+   * somme des confirmations postérieures, cohérent avec la remise à zéro du confirmé. Seules les
+   * réservations PROVISOIRE sont relues (index (num_Acc, etat_Res), peu de lignes grâce au TTL).
+   * À appeler sous le verrou de ces compteurs (après `confirmer`, même transaction SQL) : la
+   * transaction elle-même y est donc déjà CONFIRMEE. Une ligne par compteur, tranche de l'évaluation.
+   */
+  async partsConfirmees(tx: Tx, reference: string): Promise<Compteur[]> {
+    return tx.$queryRaw<Compteur[]>`
+      SELECT acc."num_Acc" AS numero, acc."code_Pays"::text AS "paysCode", acc."typeCib_Acc"::text AS "typeCible",
+        acc."valCib_Acc" AS "valeurCible", acc."perim_Acc"::text AS perimetre, acc."period_Acc"::text AS periode,
+        acc."tranche_Acc" AS tranche,
+        (acc."nbTrans_Acc" - COALESCE(p.nb, 0))::int AS "nbTransactions",
+        (acc."cumul_Acc" - COALESCE(p.somme, 0))::bigint AS cumul,
+        acc."solde_Acc" AS solde
+      FROM alimenter a
+      JOIN accumulation acc ON acc."num_Acc" = a."num_Acc"
+      LEFT JOIN LATERAL (
+        SELECT count(*)::int AS nb, sum(t."mont_Trans") AS somme
+        FROM alimenter a2 JOIN "transaction" t ON t."ref_Trans" = a2."ref_Trans"
+        WHERE a2."num_Acc" = acc."num_Acc" AND a2."etat_Res" = 'PROVISOIRE'
+      ) p ON true
+      WHERE a."ref_Trans" = ${reference}
+      ORDER BY acc."num_Acc"`;
+  }
+
+  /**
    * Libère les réservations PROVISOIRE dont l'évaluation date de plus de RESERVATION_TTL_SECONDES
    * (heure du module, `Horloge`). Une transaction SQL par transaction AML : une erreur sur l'une
    * n'annule pas les autres, et chaque libération suit le protocole de verrouillage.

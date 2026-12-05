@@ -252,6 +252,7 @@ model Transaction {
 // Contraintes (migration 20261204100100_regles_apres_ecart) :
 //   regle_apres_sans_blocage : une règle APRES n'a jamais la conséquence BLOQUER ;
 //   regle_apres_mesures      : une règle APRES ne mesure que nbMax / cumMax, sans seuil de signalement ;
+//   regle_apres_periode      : une règle APRES qui mesure nbMax / cumMax a une période (migration 20261205080000) ;
 //   regle_ecart_coherente    : facteur, fenêtre et historique minimal renseignés ensemble, bornés,
 //                              règle AVANT, cible TELEPHONE, aucune autre mesure ni période.
 // Les mêmes règles sont vérifiées au démarrage (src/evaluations/configuration.ts).
