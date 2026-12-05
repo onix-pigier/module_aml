@@ -65,7 +65,7 @@ Convention : aucune ligne `VISER` / `ENCADRER` pour une règle = elle vaut pour 
 | R_NB_AGENCE_HEURE | CI | INTERNE | nbMax 5, perim PAYIN, VISER = AG_TOTAL_03 seule | HEURE | AGENCE | MTN_CASHOUT, ORANGE_CASHOUT | BLOQUER | — |
 | R_CUMUL_JOUR_NUMERO_GN | GN | RÉGLEMENTAIRE | cumMax 5 000 000 GNF, perim TOUS | JOUR | TÉLÉPHONE | tous | BLOQUER | 80 |
 | R_ECART_PROFIL_DEMO | CI | INTERNE | écart : facteur 300 % de la moyenne, fenêtre 30 j, historique minimal 3, perim PAYIN, VISER = AG_TOTAL_04 | — | TÉLÉPHONE | MTN_CASHOUT | ALERTER | — |
-| R_CUMUL_CONFIRME_DEMO | CI | INTERNE | **APRÈS** : cumMax 200 000 confirmés, perim TOUS, VISER = AG_TOTAL_05 | JOUR | TÉLÉPHONE | tous | ALERTER | — |
+| R_CUMUL_CONFIRME_DEMO | CI | INTERNE | **APRÈS** : cumMax 200 000 confirmés, perim PAYIN, VISER = AG_TOTAL_05 | JOUR | TÉLÉPHONE | MTN_CASHOUT, ORANGE_CASHOUT | ALERTER | — |
 | R_NB_CONFIRME_DEMO | CI | INTERNE | **APRÈS** : nbMax 2 confirmés, perim PAYIN, VISER = AG_TOTAL_06 | HEURE | TÉLÉPHONE | MTN_CASHOUT, ORANGE_CASHOUT | BANNIR | — |
 | R_LISTE_NOIRE_CI / _GN | CI / GN | INTERNE | règle technique (écart assumé « alerte rattachée à une règle au niveau physique »), aucune mesure | — | — | tous | BLOQUER | — |
 

@@ -28,7 +28,7 @@ La documentation est générée automatiquement à partir du code et publiée à
 | GET         | /aml/v1/accumulations/cumuls                  | Cumuls d’une cible par heure, jour, semaine et mois, et reste avant chaque plafond |
 | POST        | /aml/v1/accumulations/reinitialisation        | Réinitialiser des accumulateurs (motif obligatoire, auteur tracé)                  |
 | GET         | /aml/v1/pays                                  | Pays actifs et leur devise                                                         |
-| GET         | /aml/v1/transactions-signalees                | Transactions autorisées mais proches des plafonds                                  |
+| GET         | /aml/v1/transactions-signalees                | Transactions signalées (proches d’un plafond ou ayant violé une règle ALERTER)     |
 
 ***Figure 12** : Documentation interactive de l’API (Swagger)*
 
@@ -60,7 +60,7 @@ L’interface, accessible à l’adresse /admin, est un outil d’exploitation :
 
 #### 1- Consultation des cumuls par période
 
-Pour un pays et une cible (téléphone, agence ou partenaire), l’écran affiche les cumuls de l’heure, du jour, de la semaine et du mois en cours, puis, pour chaque règle, la nature du plafond (nombre de transactions ou montant cumulé), le cumul actuel, le maximum, le reste et le taux de consommation du plafond.
+Pour un pays et une cible (téléphone, agence ou partenaire), l’écran affiche les cumuls de l’heure, du jour, de la semaine et du mois en cours, puis, pour chaque règle, la nature du plafond (nombre de transactions ou montant cumulé), le cumul actuel, le maximum, le reste et le taux de consommation du plafond. Les règles contrôlées après l’exécution (APRÈS) n’y figurent pas : elles mesurent la part confirmée des cumuls, alors que le cumul affiché comprend les réservations provisoires.
 
 ***Figure 16** : Consultation des cumuls d’un numéro par période*
 
@@ -312,8 +312,10 @@ Réponse HTTP 200 (rejeu réel de la confirmation REUSSIE d’une transaction du
 | **Code**  | **Signification**                                                                                               |
 |-----------|-----------------------------------------------------------------------------------------------------------------|
 | 200       | Évaluation rendue : transaction autorisée ou bloquée (le verdict est dans la réponse)                           |
+| 201       | Inscription manuelle en liste noire créée (POST /aml/v1/liste-noire)                                            |
 | 400       | Requête mal formée (champ manquant ou de mauvais type)                                                          |
 | 401       | Clé d’API absente ou invalide                                                                                   |
+| 404       | Référence inconnue (rejeu d’une évaluation, confirmation d’une transaction)                                     |
 | 409       | Conflit d’idempotence (même clé, contenu différent) ou de statut                                                |
 | 422       | Donnée métier invalide (pays inactif, devise incohérente, nature incompatible avec le service, agence inconnue) |
 | 500 / 503 | Erreur interne ou base indisponible, sans verdict : jamais une autorisation implicite                           |

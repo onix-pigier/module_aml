@@ -71,7 +71,14 @@ Marge de sûreté :
 
 Même machine, même méthode, deux séries :
 - **machine chargée** (mesures faites pendant le développement : plusieurs éditeurs et sessions ouverts, charge moyenne autour de 2). Pour séparer l'effet du code de celui de la machine, la version d'avant l'évolution (commit `c7e2ea0`) a été remesurée le même jour, dans les mêmes conditions ;
-- **machine au repos** : 3 exécutions de `bench/lancer.sh`, applications fermées, à compléter.
+- **machine au repos** : série sous contrôle de 3 exécutions de `bench/lancer.sh` lancées par `bench/diagnostic.sh` (conditions ci-dessous), code du commit `c26acd2`.
+
+### Conditions de la série « machine au repos »
+
+- Portable (Intel Core i7-8565U, 15 W), sur secteur, profil d'énergie « balanced », gouverneur `powersave` (préférence `balance_performance`) ; indexeur de fichiers de GNOME (`localsearch-3`) arrêté pendant la mesure ; pause de 2 minutes entre les exécutions.
+- Relevés chaque seconde : fréquence et température du processeur, compteurs de bridage thermique, pression processeur / mémoire / disque, swap, `vmstat`, processus les plus actifs. PostgreSQL journalise, le temps de la mesure, les attentes de verrous, chaque passage de l'autovacuum et les requêtes de plus de 250 ms (réglages rétablis ensuite). k6 enregistre chaque requête horodatée. Analyse : `bench/analyse-diagnostic.py`.
+- Constats : aucun bridage thermique (compteurs inchangés, 72 °C au plus), aucune attente de verrou, aucune erreur, aucune pression mémoire. Seules 11 requêtes dépassent 250 ms sur les trois exécutions (hors scénario 12, lent par construction), en 3 groupes de moins de 0,6 s ; chacun coïncide avec une écriture disque lente d'un `COMMIT` (environ 250 ms d'attente disque), un passage de l'autovacuum sur six tables ou une activité brève d'un navigateur resté ouvert.
+- Incident non reproduit : une première série, sans pause et avec l'indexeur actif (qui plantait en boucle), a donné une troisième exécution dégradée (charge normale p95 513 ms, p99 891 ms, max 1,3 s ; évaluation max 3,7 s) alors que les deux premières étaient saines. Sa cause n'a pas pu être établie (ni requêtes horodatées ni journal de l'application conservés) ; la série sous contrôle ne l'a pas reproduite.
 
 ### Charge normale et scénario 12 — machine chargée
 
@@ -82,18 +89,21 @@ Même machine, même méthode, deux séries :
 | Après l'évolution, exécution 1 | 81,4 · 119,1 · 153,7 · 216,4 ms | 1 060,6 ms |
 | Après l'évolution, exécutions 2 et 3 | — | 987,5 ms · 981,6 ms |
 
-### Charge normale et scénario 12 — 05/12/2026, machine au repos (à compléter)
+### Charge normale et scénario 12 — machine au repos
 
 | Exécution | Charge normale : p50 · p95 · p99 · max | Scénario 12 : autorisées / bloquées · dernière réponse |
 |---|---|---|
-| 1 | … | … |
-| 2 | … | … |
-| 3 | … | … |
+| 1 | 61,8 · 100,7 · 121,1 · 143,2 ms | 5 / 20 · 758,5 ms |
+| 2 | 71,2 · 107,5 · 128,5 · 375,8 ms | 5 / 20 · 707,5 ms |
+| 3 | 68,2 · 118,9 · 147,0 · 184,0 ms | 5 / 20 · 556,7 ms |
+
+Aucune réponse hors 200 (600 ou 601 requêtes par exécution).
 
 ### Lecture
 
 - **Charge normale : objectif atteint**, et aucune dégradation due à l'évolution (p99 de 154 ms contre 309 à 551 ms pour l'ancienne version le même jour).
-- **Scénario 12 : la dernière des 25 réponses simultanées frôle ou dépasse 1 s ce jour-là, avant comme après l'évolution** (l'ancienne version fait même un peu moins bien). C'est la file d'attente voulue sur les compteurs d'une même agence (voir ci-dessus), allongée par la charge de la machine ; ce n'est pas la charge normale. Toujours 5 autorisées et 20 bloquées.
+- **Scénario 12 : la dernière des 25 réponses simultanées frôle ou dépasse 1 s sur la machine chargée, avant comme après l'évolution** (l'ancienne version fait même un peu moins bien). C'est la file d'attente voulue sur les compteurs d'une même agence (voir ci-dessus), allongée par la charge de la machine ; ce n'est pas la charge normale. Toujours 5 autorisées et 20 bloquées.
+- **Machine au repos** : charge normale p99 de 121 à 147 ms (max 0,38 s) et dernière réponse du scénario 12 entre 0,56 et 0,76 s, sous la seconde : l'écart avec la série chargée vient de la machine, pas du code.
 
 ### Évaluer puis confirmer : 10 opérations par seconde pendant 60 s
 
@@ -103,9 +113,14 @@ Machine chargée : 600 évaluations, aucune réponse hors 200, 19 alertes produi
 |---|---|---|---|---|---|
 | Machine chargée | Évaluation | 67,1 ms | 105,0 ms | 153,8 ms | 260,9 ms |
 | Machine chargée | Confirmation (règles APRÈS comprises) | 39,2 ms | 76,9 ms | 119,9 ms | 168,9 ms |
-| Machine au repos, exécution 1 | Évaluation / confirmation | … | … | … | … |
-| Machine au repos, exécution 2 | Évaluation / confirmation | … | … | … | … |
-| Machine au repos, exécution 3 | Évaluation / confirmation | … | … | … | … |
+| Machine au repos, exécution 1 | Évaluation | 56,9 ms | 112,8 ms | 158,2 ms | 197,2 ms |
+| Machine au repos, exécution 1 | Confirmation | 24,7 ms | 83,9 ms | 115,5 ms | 183,1 ms |
+| Machine au repos, exécution 2 | Évaluation | 57,2 ms | 106,1 ms | 162,5 ms | 400,5 ms |
+| Machine au repos, exécution 2 | Confirmation | 24,9 ms | 81,8 ms | 129,4 ms | 364,7 ms |
+| Machine au repos, exécution 3 | Évaluation | 56,0 ms | 104,3 ms | 155,3 ms | 329,7 ms |
+| Machine au repos, exécution 3 | Confirmation | 24,8 ms | 72,4 ms | 126,6 ms | 390,0 ms |
+
+Machine au repos : 600, 601 et 601 évaluations, aucune réponse hors 200, aucune opération abandonnée ; 22, 16 et 12 alertes des règles APRÈS. Mesure faite avant la revue du 05/12/2026, qui limite ensuite la part confirmée aux seuls compteurs visés par les règles APRÈS (moins de lectures sous verrou).
 
 La confirmation, qui applique les règles APRÈS sous les verrous des compteurs (part confirmée, mesures, EVALUER, alertes, inscriptions en liste noire), reste bien sous la seconde.
 
