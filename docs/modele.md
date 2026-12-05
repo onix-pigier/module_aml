@@ -231,7 +231,7 @@ Le MLD est la transformation du MCD en un modèle exploitable par un SGBD relati
 
 **AGENCE** (<u>code_Ag</u>, lib_Ag, stat_Ag, \#code_Part)
 
-**TRANSACTION** (<u>ref_Trans</u>, nat_Trans, mont_Trans, dateH_Trans, numOrig_Trans, numDest_Trans, ident_Trans, statOp_Trans, verdict_Trans, score_Trans, \#code_Serv, \#code_Part, \#code_Pays)
+**TRANSACTION** (<u>ref_Trans</u>, nat_Trans, mont_Trans, dateH_Trans, numOrig_Trans, numDest_Trans, ident_Trans, statOp_Trans, verdict_Trans, score_Trans, cleIdem_Trans, empreinte_Trans, dateEval_Trans, reponse_Trans, \#code_Serv, \#code_Part, \#code_Pays)
 
 **REGLE_AML** (<u>code_Reg</u>, fam_Reg, int_Reg, perim_Reg, moment_Reg, period_Reg, nbMax_Reg, cumMax_Reg, montMax_Reg, serie_Reg, delai_Reg, cible_Reg, conseq_Reg, seuilSig_Reg, stat_Reg, facteur_Reg, fenetre_Reg, histMin_Reg, \#code_Pays)
 
@@ -239,7 +239,7 @@ Le MLD est la transformation du MCD en un modèle exploitable par un SGBD relati
 
 **ALERTE** (<u>num_Al</u>, dateH_Al, conseq_Al, motif_Al, statTrait_Al, \#num_LN)
 
-**LISTE_NOIRE** (<u>num_LN</u>, typeCib_LN, tel_LN, nom_LN, pren_LN, dateLieuN_LN, numPiece_LN, cause_LN, desc_LN, orig_LN, dateIns_LN, stat_LN, valLev_LN, \#code_Ag)
+**LISTE_NOIRE** (<u>num_LN</u>, typeCib_LN, tel_LN, nom_LN, pren_LN, dateLieuN_LN, numPiece_LN, cause_LN, desc_LN, orig_LN, dateIns_LN, stat_LN, valLev_LN, dateLev_LN, \#code_Ag)
 
 **IMPLIQUER** (<u>\#ref_Trans</u>, <u>\#code_Ag</u>, role_Imp)
 
@@ -255,13 +255,17 @@ Le MLD est la transformation du MCD en un modèle exploitable par un SGBD relati
 
 **Légende :** clé primaire soulignée ; **\#** = clé étrangère.
 
-**Écart assumé entre conception et implémentation :** au niveau physique, la table ALERTE garde en plus \#ref_Trans (transaction qui a produit l’alerte) et \#code_Reg (règle violée), pour la traçabilité d’une alerte, alors que le MCD ne relie l’alerte ni à la transaction ni à la règle (voir le MPD, tableau 24).
+Le passage au niveau logique ajoute cinq attributs techniques, absents du MCD qui reste au niveau métier : la clé d’idempotence et l’empreinte de la demande (cleIdem_Trans, empreinte_Trans), qui permettent de rejouer une même demande sans la compter deux fois ; la date d’évaluation par le module (dateEval_Trans), seule heure de référence des fenêtres de calcul ; la réponse rendue à la plateforme (reponse_Trans), conservée pour un rejeu identique ; la date de levée d’une inscription en liste noire (dateLev_LN).
+
+Écart assumé : la base réelle conserve ref_Trans et code_Reg dans ALERTE pour la traçabilité (60 octets par alerte, soit 30 000 000 octets, 0,03 Go) ; le MPD du mémoire, dérivé du MLD, ne les compte pas.
 
 ### IX. Le modèle physique des données (MPD)
 
 Le MPD décrit l’implantation des tables sur le support de stockage : pour chaque table, la taille d’un enregistrement (somme des longueurs de ses attributs), le nombre d’enregistrements prévu et le volume qui en résulte.
 
-**Hypothèses de dimensionnement :** les volumes sont estimés pour cinq années d’exploitation, sur la base d’environ 5 500 transactions évaluées par jour pour l’ensemble des pays (soit environ 10 millions de transactions). Chaque transaction implique en moyenne 1,5 agence, alimente 4 compteurs et est évaluée par 6 règles ; une transaction sur vingt génère une alerte. Les volumes sont convertis avec 1 Ko = 1 024 octets, 1 Mo = 1 024 Ko et 1 Go = 1 024 Mo ; ils n’incluent ni les index ni l’espace propre au SGBD.
+Les volumes reposent sur les hypothèses suivantes : environ 10 millions de transactions sur cinq ans ; une transaction autorisée alimente en moyenne 12 compteurs (8 pour une seule cible, 16 pour un numéro et une agence, valeurs mesurées pendant la recette), d’où 120 millions de lignes ALIMENTER ; la réponse rendue occupe en moyenne 2 400 octets (mesure de la recette) ; une transaction implique en moyenne 1,5 agence (15 millions de lignes IMPLIQUER), est évaluée par 6 règles (60 millions de lignes EVALUER) et produit une alerte sur vingt (500 000 alertes) ; la table ACCUMULATION ne conserve que les tranches des trois derniers mois, les tranches plus anciennes étant purgées, car aucune règle ne porte sur une période plus longue que le mois.
+
+Les volumes sont convertis avec 1 Ko = 1 024 octets, 1 Mo = 1 024 Ko et 1 Go = 1 024 Mo ; ils n’incluent ni les index ni l’espace propre au SGBD.
 
 ***Tableau 17** : Table PAYS*
 
@@ -501,10 +505,10 @@ Le MPD décrit l’implantation des tables sur le support de stockage : pour cha
 <p>Clé(s) étrangère(s) : code_Serv, code_Part, code_Pays</p>
 <p>Support : disque dur</p>
 <p>Accès : séquentiel indexé</p></td>
-<td colspan="2"><p>Taille : 267 octets</p>
+<td colspan="2"><p>Taille : 2 811 octets</p>
 <p>Nombre d’enregistrements : 10 000 000</p>
-<p>Volume : 2 670 000 000 octets</p>
-<p>soit 2,49 Go</p></td>
+<p>Volume : 28 110 000 000 octets</p>
+<p>soit 26,18 Go</p></td>
 </tr>
 <tr class="even">
 <td><strong>CODE</strong></td>
@@ -571,6 +575,30 @@ Le MPD décrit l’implantation des tables sur le support de stockage : pour cha
 <td>Score de risque (sans borne haute)</td>
 <td>N</td>
 <td>5</td>
+</tr>
+<tr class="odd">
+<td>cleIdem_Trans</td>
+<td>Clé d’idempotence fournie par la plateforme</td>
+<td>AN</td>
+<td>64</td>
+</tr>
+<tr class="even">
+<td>empreinte_Trans</td>
+<td>Empreinte de la demande (SHA-256)</td>
+<td>AN</td>
+<td>64</td>
+</tr>
+<tr class="odd">
+<td>dateEval_Trans</td>
+<td>Date et heure d’évaluation par le module</td>
+<td>AN</td>
+<td>16</td>
+</tr>
+<tr class="even">
+<td>reponse_Trans</td>
+<td>Réponse rendue à la plateforme (JSON)</td>
+<td>AN</td>
+<td>2400</td>
 </tr>
 <tr class="odd">
 <td>code_Serv</td>
@@ -853,8 +881,6 @@ Le MPD décrit l’implantation des tables sur le support de stockage : pour cha
 
 ***Tableau 24** : Table ALERTE*
 
-*Écart assumé entre conception et implémentation : ref_Trans et code_Reg ne viennent pas du MCD (l’alerte n’y est reliée qu’à la liste noire) ; ils sont gardés au niveau physique pour la traçabilité d’une alerte.*
-
 <table>
 <colgroup>
 <col style="width: 22%" />
@@ -866,13 +892,13 @@ Le MPD décrit l’implantation des tables sur le support de stockage : pour cha
 <tr class="odd">
 <td colspan="2"><p>Nom de la table : ALERTE</p>
 <p>Clé primaire : num_Al</p>
-<p>Clé(s) étrangère(s) : ref_Trans, code_Reg, num_LN</p>
+<p>Clé(s) étrangère(s) : num_LN</p>
 <p>Support : disque dur</p>
 <p>Accès : séquentiel indexé</p></td>
-<td colspan="2"><p>Taille : 413 octets</p>
+<td colspan="2"><p>Taille : 353 octets</p>
 <p>Nombre d’enregistrements : 500 000</p>
-<p>Volume : 206 500 000 octets</p>
-<p>soit 196,93 Mo</p></td>
+<p>Volume : 176 500 000 octets</p>
+<p>soit 168,32 Mo</p></td>
 </tr>
 <tr class="even">
 <td><strong>CODE</strong></td>
@@ -911,18 +937,6 @@ Le MPD décrit l’implantation des tables sur le support de stockage : pour cha
 <td>10</td>
 </tr>
 <tr class="even">
-<td>ref_Trans</td>
-<td>Référence de la transaction</td>
-<td>AN</td>
-<td>30</td>
-</tr>
-<tr class="odd">
-<td>code_Reg</td>
-<td>Code de la règle</td>
-<td>AN</td>
-<td>30</td>
-</tr>
-<tr class="even">
 <td>num_LN</td>
 <td>Numéro d’inscription</td>
 <td>AN</td>
@@ -947,10 +961,10 @@ Le MPD décrit l’implantation des tables sur le support de stockage : pour cha
 <p>Clé(s) étrangère(s) : code_Ag</p>
 <p>Support : disque dur</p>
 <p>Accès : séquentiel indexé</p></td>
-<td colspan="2"><p>Taille : 690 octets</p>
+<td colspan="2"><p>Taille : 700 octets</p>
 <p>Nombre d’enregistrements : 50 000</p>
-<p>Volume : 34 500 000 octets</p>
-<p>soit 32,90 Mo</p></td>
+<p>Volume : 35 000 000 octets</p>
+<p>soit 33,38 Mo</p></td>
 </tr>
 <tr class="even">
 <td><strong>CODE</strong></td>
@@ -1037,6 +1051,12 @@ Le MPD décrit l’implantation des tables sur le support de stockage : pour cha
 <td>50</td>
 </tr>
 <tr class="even">
+<td>dateLev_LN</td>
+<td>Date de levée de l’inscription</td>
+<td>AN</td>
+<td>10</td>
+</tr>
+<tr class="even">
 <td>code_Ag</td>
 <td>Code de l’agence</td>
 <td>AN</td>
@@ -1110,9 +1130,9 @@ Le MPD décrit l’implantation des tables sur le support de stockage : pour cha
 <p>Support : disque dur</p>
 <p>Accès : séquentiel indexé</p></td>
 <td colspan="2"><p>Taille : 70 octets</p>
-<p>Nombre d’enregistrements : 40 000 000</p>
-<p>Volume : 2 800 000 000 octets</p>
-<p>soit 2,61 Go</p></td>
+<p>Nombre d’enregistrements : 120 000 000</p>
+<p>Volume : 8 400 000 000 octets</p>
+<p>soit 7,82 Go</p></td>
 </tr>
 <tr class="even">
 <td><strong>CODE</strong></td>
@@ -1343,20 +1363,24 @@ Le MPD décrit l’implantation des tables sur le support de stockage : pour cha
 | SERVICE           | 131                 | 50                  | 6,40 Ko      |
 | PARTENAIRE_RESEAU | 87                  | 200                 | 16,99 Ko     |
 | AGENCE            | 90                  | 10 000              | 878,91 Ko    |
-| TRANSACTION       | 267                 | 10 000 000          | 2,49 Go      |
+| TRANSACTION       | 2 811               | 10 000 000          | 26,18 Go     |
 | REGLE_AML         | 300                 | 300                 | 87,89 Ko     |
 | ACCUMULATION      | 692                 | 5 000 000           | 3,22 Go      |
-| ALERTE            | 413                 | 500 000             | 196,93 Mo    |
-| LISTE_NOIRE       | 690                 | 50 000              | 32,90 Mo     |
+| ALERTE            | 353                 | 500 000             | 168,32 Mo    |
+| LISTE_NOIRE       | 700                 | 50 000              | 33,38 Mo     |
 | IMPLIQUER         | 56                  | 15 000 000          | 801,09 Mo    |
-| ALIMENTER         | 70                  | 40 000 000          | 2,61 Go      |
+| ALIMENTER         | 70                  | 120 000 000         | 7,82 Go      |
 | EVALUER           | 109                 | 60 000 000          | 6,09 Go      |
 | CONCERNER         | 45                  | 1 000               | 43,95 Ko     |
 | ENCADRER          | 45                  | 600                 | 26,37 Ko     |
 | VISER             | 45                  | 1 500               | 65,92 Ko     |
-| **TOTAL**         |                     | **130 563 670**     | **15,42 Go** |
+| **TOTAL**         |                     | **210 563 670**     | **44,30 Go** |
 
-Le volume total des données est d’environ 15,42 Go, auquel il faut ajouter les index et les journaux de PostgreSQL ; la configuration de stockage recommandée au chapitre IV (40 Go SSD) en tient compte.
+Volume logique : PostgreSQL compresse les réponses de plus de 2 Ko ; la recette mesure environ 1 040 octets réels en moyenne pour reponse_Trans (contre 2 344 en texte), la place réelle est donc inférieure.
+
+Le volume logique total des données est d’environ 44,30 Go.
+
+**Note technique (hors mémoire)** : PostgreSQL compresse les réponses de plus de 2 Ko : la recette mesure environ 1 040 octets réels en moyenne pour reponse_Trans, la place réelle est donc inférieure au volume logique. Dimensionnement du disque : (données + index estimés à 50 % + journal de 2 Go) × marge de 1,5, soit environ 103 Go en volume logique et 74 Go avec la compression réelle. Recommandation : 120 Go SSD.
 
 ##### Conclusion partielle
 
