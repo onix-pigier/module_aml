@@ -43,7 +43,7 @@ describe('API de cumuls (module 3)', () => {
     }
     // Seule règle de cumul ou de nombre visant un téléphone en CI : R_CUMUL_JOUR_NUMERO (TOUS, JOUR).
     expect(res.body.regles).toEqual([
-      { regle: 'R_CUMUL_JOUR_NUMERO', periode: 'JOUR', cumul: 250_000, maximum: 500_000, reste: 250_000, taux: 50 },
+      { regle: 'R_CUMUL_JOUR_NUMERO', periode: 'JOUR', mesure: 'CUMUL', cumul: 250_000, maximum: 500_000, reste: 250_000, taux: 50 },
     ]);
     const solde = await r.prisma.accumulation.findFirstOrThrow({ where: { valeurCible: num.e164, perimetre: 'TOUS', periode: 'JOUR' } });
     expect(solde.solde).toBe(190_000n); // 120 000 + 100 000 − 30 000
@@ -51,7 +51,7 @@ describe('API de cumuls (module 3)', () => {
 
   it('agence visée par R_NB_AGENCE_HEURE (VISER) : la règle de nombre apparaît', async () => {
     const res = await conformite(r.app, 'resp.surveillance').get(url('AG_TOTAL_03', 'AGENCE')).expect(200);
-    expect(res.body.regles).toEqual([{ regle: 'R_NB_AGENCE_HEURE', periode: 'HEURE', cumul: 1, maximum: 5, reste: 4, taux: 20 }]);
+    expect(res.body.regles).toEqual([{ regle: 'R_NB_AGENCE_HEURE', periode: 'HEURE', mesure: 'NOMBRE', cumul: 1, maximum: 5, reste: 4, taux: 20 }]);
   });
 
   it('agence non visée : R_NB_AGENCE_HEURE n’apparaît pas', async () => {
@@ -62,7 +62,22 @@ describe('API de cumuls (module 3)', () => {
 
   it('numéro sans activité : 200 avec des cumuls à zéro', async () => {
     const res = await conformite(r.app, 'resp.surveillance').get(url(numeroCI().national)).expect(200);
-    expect(res.body.regles).toEqual([{ regle: 'R_CUMUL_JOUR_NUMERO', periode: 'JOUR', cumul: 0, maximum: 500_000, reste: 500_000, taux: 0 }]);
+    expect(res.body.regles).toEqual([{ regle: 'R_CUMUL_JOUR_NUMERO', periode: 'JOUR', mesure: 'CUMUL', cumul: 0, maximum: 500_000, reste: 500_000, taux: 0 }]);
+  });
+
+  it('nature du plafond (champ mesure) : un nombre ≥ 1 000 reste NOMBRE, un cumul < 1 000 reste CUMUL', async () => {
+    // Règles temporaires : l'ancienne déduction de /admin (« maximum < 1 000 = nombre ») se trompait sur les deux.
+    const codes = ['R_TEST_NB_GRAND', 'R_TEST_CUMUL_PETIT'];
+    const base = { famille: 'INTERNE', perimetre: 'TOUS', moment: 'AVANT', periode: 'JOUR', cible: 'TELEPHONE', consequence: 'BLOQUER', statut: 'ACTIF', paysCode: 'CI' } as const;
+    try {
+      await r.prisma.regleAml.create({ data: { ...base, code: codes[0]!, intitule: 'Nombre de test', nbMax: 1_500, concerner: { create: [{ serviceCode: 'MTN_CASHOUT' }] } } });
+      await r.prisma.regleAml.create({ data: { ...base, code: codes[1]!, intitule: 'Cumul de test', cumulMax: 800n, concerner: { create: [{ serviceCode: 'MTN_CASHOUT' }] } } });
+      const res = await conformite(r.app, 'resp.surveillance').get(url(numeroCI().national)).expect(200);
+      expect(res.body.regles).toContainEqual({ regle: 'R_TEST_NB_GRAND', periode: 'JOUR', mesure: 'NOMBRE', cumul: 0, maximum: 1_500, reste: 1_500, taux: 0 });
+      expect(res.body.regles).toContainEqual({ regle: 'R_TEST_CUMUL_PETIT', periode: 'JOUR', mesure: 'CUMUL', cumul: 0, maximum: 800, reste: 800, taux: 0 });
+    } finally {
+      await r.prisma.regleAml.deleteMany({ where: { code: { in: codes } } });
+    }
   });
 
   it('la consultation ne crée aucun compteur', async () => {

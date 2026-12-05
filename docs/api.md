@@ -60,7 +60,7 @@ L’interface, accessible à l’adresse /admin, est un outil d’exploitation :
 
 #### 1- Consultation des cumuls par période
 
-Pour un pays et une cible (téléphone, agence ou partenaire), l’écran affiche les cumuls de l’heure, du jour, de la semaine et du mois en cours, puis, pour chaque règle, le cumul actuel, le maximum, le reste et le taux de consommation du plafond.
+Pour un pays et une cible (téléphone, agence ou partenaire), l’écran affiche les cumuls de l’heure, du jour, de la semaine et du mois en cours, puis, pour chaque règle, la nature du plafond (nombre de transactions ou montant cumulé), le cumul actuel, le maximum, le reste et le taux de consommation du plafond.
 
 ***Figure 16** : Consultation des cumuls d’un numéro par période*
 

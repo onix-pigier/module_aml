@@ -27,7 +27,7 @@ export interface CumulsCible {
   devise: string;
   cible: string;
   periodes: { periode: Periode; tranche: string; perimetre: Perimetre; nbTransactions: number; montantCumule: number }[];
-  regles: { regle: string; periode: Periode; cumul: number; maximum: number; reste: number; taux: number }[];
+  regles: { regle: string; periode: Periode; mesure: 'NOMBRE' | 'CUMUL'; cumul: number; maximum: number; reste: number; taux: number }[];
 }
 
 export interface Portee {
