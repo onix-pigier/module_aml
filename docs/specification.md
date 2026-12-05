@@ -95,7 +95,7 @@ Le module ne dépend d’aucune technologie particulière chez l’appelant. Une
 
 - transmettre les données utiles aux contrôles : service, pays, nature de l’opération, montant, date et heure, numéros, agences, partenaire et, si possible, identité déclarée.
 
-Côté serveur, le module requiert un système Linux 64 bits avec Docker Engine, Node.js 22 (dans l’image), PostgreSQL 16, un proxy inverse HTTPS et la configuration minimale décrite au chapitre IV (2 vCPU, 4 Go de RAM, 40 Go SSD). L’interface d’administration fonctionne dans tout navigateur récent.
+Côté serveur, le module requiert un système Linux 64 bits avec Docker Engine, Node.js 22 (dans l’image), PostgreSQL 16, un proxy inverse HTTPS et la configuration minimale décrite au chapitre IV (2 vCPU, 4 Go de RAM, 120 Go SSD (dimensionnement : docs/modele.md, note technique hors mémoire)). L’interface d’administration fonctionne dans tout navigateur récent.
 
 ##### f- Acteur du module et exploitation
 
