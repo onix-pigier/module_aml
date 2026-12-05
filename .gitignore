@@ -63,3 +63,6 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 # Résultats bruts du bench (docs/performance.md)
 /bench/resultats
 .claude/skills-off/
+
+# Skills des agents IA, installés localement (sources : skills-lock.json)
+/.agents/
