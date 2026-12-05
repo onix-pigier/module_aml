@@ -33,7 +33,7 @@ describe('Interface /admin (e2e)', () => {
   it('GET /admin : page servie sans clé, CSP sans script en ligne non autorisé', async () => {
     const res = await request(app.getHttpServer()).get('/admin').expect(200);
     expect(res.headers['content-type']).toMatch(/^text\/html/);
-    expect(res.text).toContain('Administration des accumulateurs');
+    expect(res.text).toContain('Module AML — Exploitation');
     const csp = res.headers['content-security-policy'] as string;
     const scriptSrc = csp.split('; ').find((d) => d.startsWith('script-src'))!;
     expect(scriptSrc).toMatch(/^script-src 'self'( 'sha256-[A-Za-z0-9+/=]+')+$/);
@@ -61,23 +61,41 @@ describe('Interface /admin (e2e)', () => {
   });
 
   it("n'appelle que des routes existantes de l'API, qui exigent la clé d'API", async () => {
-    const routes = [...readFileSync(CLIENT_API, 'utf8').matchAll(/['`](\/aml\/v1\/[a-z/-]+)/g)].map((m) => m[1]);
-    expect(new Set(routes)).toEqual(new Set(['/aml/v1/pays', '/aml/v1/accumulations/cumuls', '/aml/v1/accumulations/reinitialisation']));
+    const source = readFileSync(CLIENT_API, 'utf8');
+    const routes = [...source.matchAll(/['`](\/aml\/v1\/[a-z/-]+)/g)].map((m) => m[1]);
+    expect(new Set(routes)).toEqual(
+      new Set([
+        '/aml/v1/pays',
+        '/aml/v1/accumulations/cumuls',
+        '/aml/v1/accumulations/reinitialisation',
+        '/aml/v1/alertes',
+        '/aml/v1/transactions-signalees',
+        '/aml/v1/liste-noire',
+        '/aml/v1/liste-noire/', // suivi de {numero}/levee/{etape}
+      ]),
+    );
+    expect(source).toContain('/levee/${etape}');
+    expect(source).toContain("etape: 'demande' | 'validation'");
 
     const http = app.getHttpServer();
+    const exploitation = (req: request.Test) => req.set('x-api-key', CLE_API_TEST).set('x-utilisateur', 'recette-admin');
     await request(http).get('/aml/v1/pays').expect(401);
     await request(http).get('/aml/v1/pays').set('x-api-key', CLE_API_TEST).expect(200);
-    await request(http)
-      .get('/aml/v1/accumulations/cumuls?paysCode=CI&typeCible=AGENCE&valeurCible=AG_TOTAL_01')
-      .set('x-api-key', CLE_API_TEST)
-      .set('x-utilisateur', 'recette-admin')
-      .expect(200);
+    await exploitation(request(http).get('/aml/v1/accumulations/cumuls?paysCode=CI&typeCible=AGENCE&valeurCible=AG_TOTAL_01')).expect(200);
     // Aperçu sans motif : la route existe et refuse (422), rien n'est écrit.
-    await request(http)
-      .post('/aml/v1/accumulations/reinitialisation')
-      .set('x-api-key', CLE_API_TEST)
-      .set('x-utilisateur', 'recette-admin')
+    await exploitation(request(http).post('/aml/v1/accumulations/reinitialisation'))
       .send({ portee: { paysCode: 'CI', typeCible: 'AGENCE', valeurCible: 'AG_TOTAL_01' } })
       .expect(422);
+
+    // Écrans de suivi : consultations d'exploitation (clé d'API et x-utilisateur).
+    for (const route of ['/aml/v1/alertes?statut=NOUVELLE', '/aml/v1/transactions-signalees?paysCode=CI', '/aml/v1/liste-noire?statut=ACTIVE']) {
+      await request(http).get(route).expect(401);
+      await exploitation(request(http).get(route)).expect(200);
+    }
+    // Levée en deux étapes : les routes existent (inscription inconnue = 404), rien n'est écrit.
+    for (const etape of ['demande', 'validation']) {
+      await request(http).post(`/aml/v1/liste-noire/INCONNUE/levee/${etape}`).expect(401);
+      await exploitation(request(http).post(`/aml/v1/liste-noire/INCONNUE/levee/${etape}`)).expect(404);
+    }
   });
 });

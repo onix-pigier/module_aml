@@ -1,8 +1,13 @@
 /**
- * Appels à l'API AML (mêmes routes que les plateformes, docs/api.md chap. V) : uniquement
+ * Appels à l'API AML (mêmes routes que les plateformes, docs/api.md chap. V), uniquement des routes existantes :
  *   GET  /aml/v1/pays
  *   GET  /aml/v1/accumulations/cumuls
  *   POST /aml/v1/accumulations/reinitialisation
+ *   GET  /aml/v1/alertes
+ *   GET  /aml/v1/transactions-signalees
+ *   GET  /aml/v1/liste-noire
+ *   POST /aml/v1/liste-noire/{numero}/levee/demande
+ *   POST /aml/v1/liste-noire/{numero}/levee/validation
  * avec la clé d'API (x-api-key) et le nom de l'utilisateur (x-utilisateur), enregistré comme auteur.
  * Rien n'est conservé par le navigateur : les identifiants vivent dans l'état de la page.
  */
@@ -45,6 +50,51 @@ export interface Grandeurs {
 export interface ResultatReinitialisation {
   apercu: boolean;
   compteurs: { cible: string; perimetre: Perimetre; periode: Periode; tranche: string; avant: Grandeurs; apres: Grandeurs }[];
+}
+
+export type StatutAlerte = 'NOUVELLE' | 'EN_COURS' | 'TRAITEE' | 'CLASSEE';
+
+export interface Alerte {
+  numero: string;
+  dateHeure: string;
+  consequence: 'ALERTE' | 'BLOCAGE' | 'BANNISSEMENT';
+  statut: StatutAlerte;
+  motif: string;
+  regle: string;
+  transaction: string;
+  listeNoire: string | null;
+}
+
+export interface TransactionSignalee {
+  reference: string;
+  dateEvaluation: string;
+  pays: string;
+  service: string;
+  montant: number;
+  score: number;
+  statutOperationnel: 'EN_ATTENTE' | 'REUSSIE' | 'ECHOUEE' | 'ANNULEE';
+}
+
+export type StatutInscription = 'ACTIVE' | 'LEVEE_DEMANDEE' | 'LEVEE';
+export type TypeCibleInscription = 'TELEPHONE' | 'IDENTITE' | 'AGENCE';
+
+export interface Inscription {
+  numero: string;
+  typeCible: TypeCibleInscription;
+  telephone: string | null;
+  agence: string | null;
+  nom: string | null;
+  prenoms: string | null;
+  dateLieuNaissance: string | null;
+  numeroPiece: string | null;
+  cause: string;
+  description: string | null;
+  origine: 'MANUELLE' | 'AUTOMATIQUE';
+  dateInscription: string;
+  statut: StatutInscription;
+  /** Demandeur (levée demandée), puis « demandeur / validateur » (levée validée). */
+  validationLevee: string | null;
+  dateLevee: string | null;
 }
 
 export class ErreurApi extends Error {
@@ -97,3 +147,22 @@ export const reinitialiser = (ids: Identifiants, portee: Portee, motif: string, 
     motif,
     ...(confirmer ? { confirmer: true } : {}),
   });
+
+/** Filtres facultatifs : seuls les filtres renseignés sont envoyés. */
+const requete = (filtres: Record<string, string | undefined>) => {
+  const p = new URLSearchParams(Object.entries(filtres).filter((e): e is [string, string] => Boolean(e[1])));
+  return p.size > 0 ? `?${p}` : '';
+};
+
+export const listerAlertes = (ids: Identifiants, filtre: { statut?: StatutAlerte; agence?: string }) =>
+  appeler<Alerte[]>(ids, 'GET', `/aml/v1/alertes${requete(filtre)}`);
+
+export const listerSignalees = (ids: Identifiants, filtre: { paysCode?: string }) =>
+  appeler<TransactionSignalee[]>(ids, 'GET', `/aml/v1/transactions-signalees${requete(filtre)}`);
+
+export const listerListeNoire = (ids: Identifiants, filtre: { statut?: StatutInscription; typeCible?: TypeCibleInscription }) =>
+  appeler<Inscription[]>(ids, 'GET', `/aml/v1/liste-noire${requete(filtre)}`);
+
+/** Levée en double validation : étape 1 (demande), puis étape 2 (validation par un second utilisateur). */
+export const leverInscription = (ids: Identifiants, numero: string, etape: 'demande' | 'validation') =>
+  appeler<Inscription>(ids, 'POST', `/aml/v1/liste-noire/${encodeURIComponent(numero)}/levee/${etape}`);

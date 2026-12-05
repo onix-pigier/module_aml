@@ -1,332 +1,186 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { Cumuls } from '@/components/cumuls';
-import { DialogueConfirmation } from '@/components/dialogue-confirmation';
-import { ResultatReinitialisation } from '@/components/resultat-reinitialisation';
-import { Bouton, Carte, Champ, Message, classeSaisie, type GenreMessage } from '@/components/ui';
-import {
-  ErreurApi,
-  consulterCumuls,
-  listerPays,
-  reinitialiser,
-  type CumulsCible,
-  type Pays,
-  type Periode,
-  type Portee,
-  type ResultatReinitialisation as Resultat,
-  type TypeCible,
-} from '@/lib/api';
-import { LIBELLE_PERIODE, PERIODES } from '@/lib/format';
+import { EcranCumuls } from '@/components/ecran-cumuls';
+import { EcranListeNoire } from '@/components/ecran-liste-noire';
+import { EcranAlertes, EcranSignalees } from '@/components/ecran-suivi';
+import { Bouton, Carte, Champ, Message, classeSaisie } from '@/components/ui';
+import { ErreurApi, listerPays, type Identifiants, type Pays } from '@/lib/api';
 
-const TYPES: { valeur: TypeCible; libelle: string; exemple: string }[] = [
-  { valeur: 'TELEPHONE', libelle: 'Téléphone', exemple: '0505998877 ou +2250505998877' },
-  { valeur: 'AGENCE', libelle: 'Agence', exemple: 'AG_TOTAL_01' },
-  { valeur: 'PARTENAIRE', libelle: 'Partenaire', exemple: 'TOTAL' },
-];
+const ECRANS = [
+  {
+    id: 'cumuls',
+    libelle: 'Cumuls',
+    titre: 'Cumuls et réinitialisation',
+    description: "Cumuls d'un numéro, d'une agence ou d'un partenaire par période, reste avant chaque plafond, et réinitialisation tracée.",
+  },
+  {
+    id: 'alertes',
+    libelle: 'Alertes',
+    titre: 'Alertes',
+    description: "Une alerte par règle violée et par cible, avant ou après l'exécution, plus récentes d'abord (200 au plus).",
+  },
+  {
+    id: 'signalees',
+    libelle: 'Transactions signalées',
+    titre: 'Transactions signalées',
+    description: "Transactions autorisées qui atteignent le seuil de signalement d'une règle ou violent une règle ALERTER, plus récentes d'abord (200 au plus).",
+  },
+  {
+    id: 'liste-noire',
+    libelle: 'Liste noire',
+    titre: 'Liste noire',
+    description: "Inscriptions manuelles et automatiques, plus récentes d'abord (200 au plus). Une levée exige deux utilisateurs : l'un la demande, l'autre la valide.",
+  },
+] as const;
+type Ecran = (typeof ECRANS)[number]['id'];
 
-type Action = 'connexion' | 'consultation' | 'apercu' | 'confirmation' | null;
+/** Nom de l'utilisateur : 23 caractères au plus, pour que la trace d'une levée (« demandeur / validateur ») tienne dans valLev_LN. */
+const NOM_MAX = 23;
 
-export default function Administration() {
+export default function Exploitation() {
+  const [session, setSession] = useState<{ ids: Identifiants; pays: Pays[] } | null>(null);
+  const [ecran, setEcran] = useState<Ecran>('cumuls');
   const [cle, setCle] = useState('');
-  const [utilisateur, setUtilisateur] = useState('');
-  const [pays, setPays] = useState<Pays[]>([]);
-
-  const [paysCode, setPaysCode] = useState('');
-  const [typeCible, setTypeCible] = useState<TypeCible>('TELEPHONE');
-  const [valeurCible, setValeurCible] = useState('');
-  const [cumuls, setCumuls] = useState<CumulsCible | null>(null);
-  const [cibleConsultee, setCibleConsultee] = useState<Omit<Portee, 'periode'> | null>(null);
-
-  const [periode, setPeriode] = useState<Periode | ''>('');
-  const [motif, setMotif] = useState('');
-  /** Aperçu affiché : la confirmation n'est possible que pour exactement cette portée, ce motif et cet auteur. */
-  const [apercu, setApercu] = useState<{ portee: Portee; motif: string; auteur: string; resultat: Resultat } | null>(null);
-  const [resultat, setResultat] = useState<Resultat | null>(null);
-  const [dialogue, setDialogue] = useState(false);
-
-  const [action, setAction] = useState<Action>(null);
-  const [message, setMessage] = useState<{ genre: GenreMessage; texte: string } | null>(null);
-
-  const ids = { cle, utilisateur: utilisateur.trim() };
-  const connecte = pays.length > 0;
-  const identifie = connecte && ids.utilisateur.length > 0;
-
-  async function executer(a: Exclude<Action, null>, travail: () => Promise<void>) {
-    setAction(a);
-    setMessage(null);
-    try {
-      await travail();
-    } catch (e) {
-      setMessage({ genre: 'erreur', texte: e instanceof ErreurApi ? e.message : 'Erreur inattendue.' });
-    } finally {
-      setAction(null);
-    }
-  }
-
-  const invaliderApercu = () => {
-    setApercu(null);
-    setResultat(null);
-  };
-
-  function connecter(e: FormEvent) {
-    e.preventDefault();
-    void executer('connexion', async () => {
-      const liste = await listerPays(ids);
-      setPays(liste);
-      if (!liste.some((p) => p.code === paysCode)) setPaysCode(liste[0]?.code ?? '');
-    });
-  }
-
-  function consulter(e?: FormEvent) {
-    e?.preventDefault();
-    const cible = { paysCode, typeCible, valeurCible: valeurCible.trim() };
-    void executer('consultation', async () => {
-      setCumuls(await consulterCumuls(ids, cible));
-      setCibleConsultee(cible);
-      invaliderApercu();
-    });
-  }
-
-  function voirApercu(e: FormEvent) {
-    e.preventDefault();
-    if (!cibleConsultee) return;
-    const portee: Portee = { ...cibleConsultee, ...(periode ? { periode } : {}) };
-    const demande = { portee, motif, auteur: ids.utilisateur };
-    void executer('apercu', async () => {
-      setResultat(null);
-      const r = await reinitialiser(ids, portee, motif, false);
-      setApercu({ ...demande, resultat: r });
-      if (r.compteurs.length > 0) setMessage({ genre: 'info', texte: "Vérifiez l'aperçu avant / après, puis confirmez la réinitialisation." });
-    });
-  }
-
-  function confirmer() {
-    if (!apercu) return;
-    void executer('confirmation', async () => {
-      const r = await reinitialiser({ cle, utilisateur: apercu.auteur }, apercu.portee, apercu.motif, true);
-      setDialogue(false);
-      setApercu(null);
-      setResultat(r);
-      // Les tranches en cours sont recalculées à la confirmation : à cheval sur un changement d'heure
-      // (ou de jour…), elles peuvent différer de l'aperçu. Le résultat affiché est la trace exacte.
-      const tranches = (x: Resultat) => x.compteurs.map((c) => `${c.perimetre}|${c.periode}|${c.tranche}`).sort().join(',');
-      const decalage = tranches(r) !== tranches(apercu.resultat);
-      setMessage(
-        decalage
-          ? { genre: 'erreur', texte: `Réinitialisation enregistrée au nom de ${apercu.auteur}, mais les compteurs réinitialisés diffèrent de l'aperçu (changement d'heure ou de jour, ou nouveaux compteurs) : vérifiez le tableau avant / après ci-dessous.` }
-          : { genre: 'succes', texte: `Réinitialisation enregistrée au nom de ${apercu.auteur}.` },
-      );
-      setCumuls(await consulterCumuls(ids, cibleConsultee!));
-    }).finally(() => setDialogue(false));
-  }
-
-  const typeChoisi = TYPES.find((t) => t.valeur === typeCible)!;
-  const devise = cumuls?.devise ?? pays.find((p) => p.code === paysCode)?.devise ?? '';
 
   return (
     <>
-      <header className="sticky top-0 z-10 border-b border-marque-100 bg-white/90 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+      <header className="sticky top-0 z-10 border-b border-marque-100 bg-white">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
-            <span className="grid size-9 place-items-center rounded-xl bg-marque-700 text-xs font-extrabold tracking-wider text-white">AML</span>
-            <div>
-              <p className="font-display text-base font-bold leading-tight">Module AML</p>
-              <p className="text-xs text-slate-500">Administration des accumulateurs</p>
-            </div>
+            <span className="grid size-9 place-items-center rounded-xl bg-marque-700 text-xs font-extrabold tracking-wider text-white" aria-hidden>
+              AML
+            </span>
+            <p className="font-display text-base font-bold leading-tight">
+              Module AML <span className="font-sans text-sm font-semibold text-marque-700">· Exploitation</span>
+            </p>
           </div>
-          <div className="flex items-center gap-2 text-sm">
-            <span className="hidden rounded-full bg-marque-50 px-3 py-1 font-semibold text-marque-700 sm:inline">Exploitation</span>
-            {identifie && (
-              <span className="flex items-center gap-2 rounded-full border border-marque-200 px-3 py-1">
-                <span className="size-2 rounded-full bg-succes" aria-hidden />
-                {ids.utilisateur}
+          {session && (
+            <div className="flex items-center gap-1 text-sm">
+              <span className="mr-1 flex items-center gap-2 rounded-full border border-marque-200 px-3 py-1 font-semibold">
+                <span className="size-2 shrink-0 rounded-full bg-succes" aria-hidden />
+                <span className="max-w-40 truncate">{session.ids.utilisateur}</span>
               </span>
-            )}
-          </div>
+              <Bouton variante="discret" className="whitespace-nowrap" onClick={() => setSession(null)}>
+                <span>
+                  Changer<span className="hidden sm:inline"> d'utilisateur</span>
+                </span>
+              </Bouton>
+              <Bouton
+                variante="discret"
+                className="whitespace-nowrap"
+                onClick={() => {
+                  setSession(null);
+                  setCle('');
+                }}
+              >
+                Se déconnecter
+              </Bouton>
+            </div>
+          )}
         </div>
+        {session && (
+          <nav aria-label="Écrans" className="mx-auto max-w-7xl overflow-x-auto px-4 sm:px-6">
+            <ul className="flex gap-1">
+              {ECRANS.map((e) => (
+                <li key={e.id}>
+                  <button
+                    type="button"
+                    aria-current={ecran === e.id ? 'page' : undefined}
+                    onClick={() => setEcran(e.id)}
+                    className={`whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marque-300 ${
+                      ecran === e.id ? 'border-marque-700 text-marque-700' : 'border-transparent text-slate-600 hover:text-marque-700'
+                    }`}
+                  >
+                    {e.libelle}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )}
       </header>
 
-      <div className="bg-gradient-to-br from-marque-800 via-marque-700 to-marque-500 text-white">
-        <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-marque-200">Lutte contre le blanchiment</p>
-          <h1 className="mt-2 max-w-2xl text-3xl font-bold sm:text-4xl">Cumuls par période et réinitialisation tracée</h1>
-          <p className="mt-3 max-w-2xl text-marque-100">
-            Consultez les cumuls d'un numéro, d'une agence ou d'un partenaire, et le reste avant chaque plafond. Une réinitialisation exige un motif, un aperçu et
-            une confirmation ; son auteur est enregistré.
-          </p>
-        </div>
-      </div>
-
-      <main className="mx-auto grid max-w-7xl gap-6 px-4 py-8 sm:px-6 lg:grid-cols-[360px_1fr]">
-        <div className="space-y-6 lg:sticky lg:top-24 lg:self-start">
-          <Carte titre="Identification" sousTitre="Clé d'API et nom de l'utilisateur, envoyés avec chaque appel.">
-            <form onSubmit={connecter} className="space-y-4" autoComplete="off">
-              <Champ libelle="Clé d'API">
-                <input
-                  type="password"
-                  required
-                  spellCheck={false}
-                  value={cle}
-                  onChange={(e) => {
-                    setCle(e.target.value);
-                    setPays([]);
-                  }}
-                  className={classeSaisie}
-                />
-              </Champ>
-              <Champ libelle="Nom de l'utilisateur" aide="Enregistré comme auteur des réinitialisations.">
-                <input
-                  type="text"
-                  required
-                  maxLength={50}
-                  spellCheck={false}
-                  value={utilisateur}
-                  onChange={(e) => {
-                    setUtilisateur(e.target.value);
-                    setApercu(null);
-                  }}
-                  className={classeSaisie}
-                />
-              </Champ>
-              <Bouton type="submit" className="w-full" chargement={action === 'connexion'} variante={connecte ? 'secondaire' : 'primaire'}>
-                {connecte ? 'Clé vérifiée ✓' : 'Se connecter'}
-              </Bouton>
-            </form>
-            {message?.genre === 'erreur' && (
-              <div className="mt-4">
-                <Message genre="erreur" compact>
-                  {message.texte}
-                </Message>
-              </div>
-            )}
-          </Carte>
-
-          <Carte titre="Cible" sousTitre="Pays, type de cible et valeur.">
-            <form onSubmit={consulter} className="space-y-4" autoComplete="off">
-              <fieldset disabled={!identifie} className="space-y-4 disabled:opacity-60">
-                <Champ libelle="Pays">
-                  <select required value={paysCode} onChange={(e) => setPaysCode(e.target.value)} className={classeSaisie}>
-                    {!connecte && <option value="">Connectez-vous d'abord</option>}
-                    {pays.map((p) => (
-                      <option key={p.code} value={p.code}>
-                        {p.libelle} ({p.devise})
-                      </option>
-                    ))}
-                  </select>
-                </Champ>
-                <div>
-                  <span className="mb-1.5 block text-sm font-semibold">Type de cible</span>
-                  <div role="radiogroup" className="grid grid-cols-3 gap-1 rounded-xl bg-marque-50 p-1">
-                    {TYPES.map((t) => (
-                      <button
-                        key={t.valeur}
-                        type="button"
-                        role="radio"
-                        aria-checked={typeCible === t.valeur}
-                        onClick={() => setTypeCible(t.valeur)}
-                        className={`rounded-lg px-2 py-2 text-xs font-semibold transition ${
-                          typeCible === t.valeur ? 'bg-white text-marque-700 shadow-sm' : 'text-slate-500 hover:text-marque-700'
-                        }`}
-                      >
-                        {t.libelle}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <Champ libelle="Valeur" aide={`Ex. ${typeChoisi.exemple}`}>
-                  <input type="text" required maxLength={30} spellCheck={false} value={valeurCible} onChange={(e) => setValeurCible(e.target.value)} className={classeSaisie} />
-                </Champ>
-                <Bouton type="submit" className="w-full" chargement={action === 'consultation'}>
-                  Consulter les cumuls
-                </Bouton>
-              </fieldset>
-              {connecte && !identifie && <p className="text-xs text-vigilance">Saisissez votre nom pour consulter.</p>}
-            </form>
-          </Carte>
-        </div>
-
-        <div className="min-w-0 space-y-6">
-          {message && message.genre !== 'erreur' && <Message genre={message.genre}>{message.texte}</Message>}
-
-          {!cumuls && (
-            <div className="grid place-items-center rounded-2xl border-2 border-dashed border-marque-200 bg-white/60 px-6 py-20 text-center">
-              <div className="max-w-sm">
-                <p className="font-display text-lg font-bold">Aucune cible consultée</p>
-                <p className="mt-2 text-sm text-slate-500">Identifiez-vous, choisissez un pays et une cible : les cumuls de l'heure, du jour, de la semaine et du mois en cours s'afficheront ici.</p>
-              </div>
+      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+        {session ? (
+          <>
+            <h1 className="text-2xl font-bold">{ECRANS.find((e) => e.id === ecran)!.titre}</h1>
+            <p className="mb-6 mt-1 max-w-prose text-sm text-slate-600">{ECRANS.find((e) => e.id === ecran)!.description}</p>
+            {/* Les écrans restent montés : changer d'onglet ne perd ni la cible consultée ni les filtres. */}
+            <div hidden={ecran !== 'cumuls'}>
+              <EcranCumuls ids={session.ids} pays={session.pays} />
             </div>
-          )}
-
-          {cumuls && <Cumuls cumuls={cumuls} />}
-
-          {cumuls && cibleConsultee && (
-            <Carte titre="Réinitialisation" sousTitre={`${cibleConsultee.typeCible} ${cumuls.cible.split(' ').slice(1).join(' ')} · ${cibleConsultee.paysCode}`} accent="danger">
-              <form onSubmit={voirApercu} className="mt-5 grid gap-4 md:grid-cols-[220px_1fr]" autoComplete="off">
-                <Champ libelle="Période">
-                  <select
-                    value={periode}
-                    onChange={(e) => {
-                      setPeriode(e.target.value as Periode | '');
-                      invaliderApercu();
-                    }}
-                    className={classeSaisie}
-                  >
-                    <option value="">Toutes (en cours)</option>
-                    {PERIODES.map((p) => (
-                      <option key={p} value={p}>
-                        {LIBELLE_PERIODE[p]} en cours
-                      </option>
-                    ))}
-                  </select>
-                </Champ>
-                <Champ libelle="Motif (obligatoire)">
-                  <textarea
-                    required
-                    rows={2}
-                    maxLength={255}
-                    value={motif}
-                    onChange={(e) => {
-                      setMotif(e.target.value);
-                      invaliderApercu();
-                    }}
-                    placeholder="Ex. erreur de saisie avérée, transaction annulée hors délai…"
-                    className={classeSaisie}
-                  />
-                </Champ>
-                <div className="flex flex-wrap gap-3 md:col-span-2">
-                  <Bouton type="submit" variante="secondaire" chargement={action === 'apercu'} disabled={motif.trim().length === 0}>
-                    Voir l'aperçu
-                  </Bouton>
-                  <Bouton
-                    type="button"
-                    variante="danger"
-                    disabled={!apercu || apercu.resultat.compteurs.length === 0 || apercu.auteur !== ids.utilisateur}
-                    onClick={() => setDialogue(true)}
-                  >
-                    Confirmer la réinitialisation
-                  </Bouton>
-                </div>
-              </form>
-              {(apercu?.resultat ?? resultat) && <ResultatReinitialisation resultat={(apercu?.resultat ?? resultat)!} devise={devise} />}
-            </Carte>
-          )}
-        </div>
+            <div hidden={ecran !== 'alertes'}>
+              <EcranAlertes ids={session.ids} />
+            </div>
+            <div hidden={ecran !== 'signalees'}>
+              <EcranSignalees ids={session.ids} pays={session.pays} />
+            </div>
+            <div hidden={ecran !== 'liste-noire'}>
+              <EcranListeNoire ids={session.ids} />
+            </div>
+          </>
+        ) : (
+          <Identification cle={cle} setCle={setCle} onConnecte={setSession} />
+        )}
       </main>
-
-      {apercu && (
-        <DialogueConfirmation
-          ouvert={dialogue}
-          portee={apercu.portee}
-          motif={apercu.motif.trim()}
-          auteur={apercu.auteur}
-          nbCompteurs={apercu.resultat.compteurs.length}
-          chargement={action === 'confirmation'}
-          onConfirmer={confirmer}
-          onAnnuler={() => setDialogue(false)}
-        />
-      )}
-
     </>
+  );
+}
+
+/** Clé d'API et nom de l'utilisateur, vérifiés par un appel à GET /pays ; rien n'est conservé par le navigateur. */
+function Identification({
+  cle,
+  setCle,
+  onConnecte,
+}: {
+  cle: string;
+  setCle: (c: string) => void;
+  onConnecte: (s: { ids: Identifiants; pays: Pays[] }) => void;
+}) {
+  const [utilisateur, setUtilisateur] = useState('');
+  const [enCours, setEnCours] = useState(false);
+  const [erreur, setErreur] = useState<string | null>(null);
+
+  async function connecter(e: FormEvent) {
+    e.preventDefault();
+    const ids = { cle, utilisateur: utilisateur.trim() };
+    setEnCours(true);
+    setErreur(null);
+    try {
+      onConnecte({ ids, pays: await listerPays(ids) });
+    } catch (err) {
+      setErreur(err instanceof ErreurApi ? err.message : 'Erreur inattendue.');
+      setEnCours(false);
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-md">
+      <h1 className="mb-2 text-2xl font-bold">Exploitation du module AML</h1>
+      <p className="mb-6 text-sm text-slate-600">Cumuls et réinitialisation, alertes, transactions signalées et liste noire.</p>
+      <Carte titre="Identification" sousTitre="Clé d'API et nom de l'utilisateur, envoyés avec chaque appel.">
+        <form onSubmit={connecter} className="space-y-4" autoComplete="off">
+          <Champ libelle="Clé d'API">
+            <input type="password" required spellCheck={false} value={cle} onChange={(e) => setCle(e.target.value)} className={classeSaisie} />
+          </Champ>
+          <Champ libelle="Nom de l'utilisateur" aide={`Enregistré comme auteur des réinitialisations et des levées (${NOM_MAX} caractères au plus).`}>
+            <input
+              type="text"
+              required
+              maxLength={NOM_MAX}
+              spellCheck={false}
+              value={utilisateur}
+              onChange={(e) => setUtilisateur(e.target.value)}
+              className={classeSaisie}
+            />
+          </Champ>
+          <Bouton type="submit" className="w-full" chargement={enCours} disabled={utilisateur.trim().length === 0}>
+            Se connecter
+          </Bouton>
+          {erreur && <Message genre="erreur">{erreur}</Message>}
+        </form>
+      </Carte>
+    </div>
   );
 }

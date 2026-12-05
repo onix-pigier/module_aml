@@ -2,7 +2,7 @@
   "name": "interface-admin",
   "version": "0.0.1",
   "private": true,
-  "description": "Interface /admin du module AML (service conformité) : export statique servi par Nest",
+  "description": "Interface /admin du module AML (outil d'exploitation) : export statique servi par Nest",
   "scripts": {
     "dev": "next dev --port 3001",
     "build": "next build",

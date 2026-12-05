@@ -1,5 +1,5 @@
 import type { CumulsCible } from '@/lib/api';
-import { LIBELLE_PERIODE, PERIMETRES, PERIODES, formatMontant, formatPlafond, formatTranche } from '@/lib/format';
+import { LIBELLE_PERIMETRE, LIBELLE_PERIODE, PERIMETRES, PERIODES, formatCible, formatMontant, formatPlafond, formatTranche, formatTransactions } from '@/lib/format';
 import { Carte, Jauge, Tableau } from './ui';
 
 /** Figure 16 : cumuls de l'heure, du jour, de la semaine et du mois en cours, puis plafonds par règle. */
@@ -9,25 +9,26 @@ export function Cumuls({ cumuls }: { cumuls: CumulsCible }) {
       titre="Cumuls en cours"
       sousTitre={
         <>
-          <span className="font-semibold text-marque-700">{cumuls.cible}</span> · {cumuls.pays} ({cumuls.devise}) · réservations provisoires comprises
+          <span className="font-semibold text-encre">{formatCible(cumuls.cible)}</span> · {cumuls.pays} ({cumuls.devise}) · réservations provisoires comprises
         </>
       }
     >
-      <h3 className="mb-3 text-sm font-bold uppercase tracking-wide text-slate-500">Par période</h3>
-      <Tableau entetes={[{ libelle: 'Période' }, { libelle: 'Tranche' }, ...PERIMETRES.map((p) => ({ libelle: p === 'TOUS' ? 'Tous services' : p, nombre: true }))]}>
+      <h3 className="mb-3 text-base font-bold text-encre">Par période</h3>
+      <Tableau entetes={[{ libelle: 'Période' }, { libelle: 'Tranche' }, ...PERIMETRES.map((p) => ({ libelle: LIBELLE_PERIMETRE[p], nombre: true }))]}>
         {PERIODES.map((periode) => {
           const lignes = cumuls.periodes.filter((p) => p.periode === periode);
           if (lignes.length === 0) return null;
           return (
             <tr key={periode} className="hover:bg-marque-50/50">
-              <td className="px-6 py-3 font-semibold">{LIBELLE_PERIODE[periode]}</td>
-              <td className="px-6 py-3 text-slate-500">{formatTranche(periode, lignes[0].tranche)}</td>
+              <td className="py-3 font-semibold">{LIBELLE_PERIODE[periode]}</td>
+              <td className="py-3 text-slate-600">{formatTranche(periode, lignes[0].tranche)}</td>
               {PERIMETRES.map((perimetre) => {
                 const p = lignes.find((l) => l.perimetre === perimetre);
+                const zero = !p || (p.montantCumule === 0 && p.nbTransactions === 0);
                 return (
-                  <td key={perimetre} className="whitespace-nowrap px-6 py-3 text-right tabular-nums">
-                    <span className="font-semibold">{p ? formatMontant(p.montantCumule, cumuls.devise) : '—'}</span>
-                    <span className="block text-xs text-slate-500">{p ? `${p.nbTransactions} transaction${p.nbTransactions > 1 ? 's' : ''}` : ''}</span>
+                  <td key={perimetre} className={`whitespace-nowrap py-3 text-right tabular-nums ${zero ? 'text-slate-500' : ''}`}>
+                    <span className={zero ? '' : 'font-semibold'}>{p ? formatMontant(p.montantCumule, cumuls.devise) : '—'}</span>
+                    <span className="block text-xs text-slate-600">{p ? formatTransactions(p.nbTransactions) : ''}</span>
                   </td>
                 );
               })}
@@ -36,22 +37,26 @@ export function Cumuls({ cumuls }: { cumuls: CumulsCible }) {
         })}
       </Tableau>
 
-      <h3 className="mb-3 mt-7 text-sm font-bold uppercase tracking-wide text-slate-500">Par règle</h3>
+      <h3 className="mb-3 mt-8 text-base font-bold text-encre">Par règle</h3>
       <Tableau
-        entetes={[{ libelle: 'Règle' }, { libelle: 'Période' }, { libelle: 'Cumul', nombre: true }, { libelle: 'Maximum', nombre: true }, { libelle: 'Reste', nombre: true }, { libelle: 'Consommation' }]}
+        entetes={[{ libelle: 'Règle' }, { libelle: 'Cumul', nombre: true }, { libelle: 'Maximum', nombre: true }, { libelle: 'Reste', nombre: true }, { libelle: 'Consommation', nombre: true }]}
         vide={cumuls.regles.length === 0 ? 'Aucune règle de cumul ou de nombre ne vise cette cible.' : undefined}
       >
         {cumuls.regles.map((r, i) => {
           const valeur = (n: number) => formatPlafond(n, r.mesure, cumuls.devise);
           return (
             <tr key={`${r.regle}-${i}`} className="hover:bg-marque-50/50">
-              <td className="px-6 py-3 font-mono text-xs font-semibold text-marque-800">{r.regle}</td>
-              <td className="px-6 py-3">{LIBELLE_PERIODE[r.periode] ?? r.periode}</td>
-              <td className="whitespace-nowrap px-6 py-3 text-right tabular-nums">{valeur(r.cumul)}</td>
-              <td className="whitespace-nowrap px-6 py-3 text-right tabular-nums">{valeur(r.maximum)}</td>
-              <td className="whitespace-nowrap px-6 py-3 text-right font-semibold tabular-nums">{valeur(r.reste)}</td>
-              <td className="px-6 py-3">
-                <Jauge taux={r.taux} />
+              <td className="py-3">
+                <span className="block break-all font-mono text-xs font-semibold text-encre">{r.regle}</span>
+                <span className="block text-xs text-slate-600">
+                  {LIBELLE_PERIODE[r.periode] ?? r.periode} · {r.mesure === 'CUMUL' ? 'montant cumulé' : 'nombre de transactions'}
+                </span>
+              </td>
+              <td className="whitespace-nowrap py-3 text-right tabular-nums">{valeur(r.cumul)}</td>
+              <td className="whitespace-nowrap py-3 text-right tabular-nums">{valeur(r.maximum)}</td>
+              <td className="whitespace-nowrap py-3 text-right font-semibold tabular-nums">{valeur(r.reste)}</td>
+              <td className="py-3">
+                <Jauge taux={r.taux} libelle={`Consommation du plafond ${r.regle}`} />
               </td>
             </tr>
           );
