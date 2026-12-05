@@ -16,6 +16,8 @@ export interface Env {
   DB_LOCK_TIMEOUT_MS: number;
   /** Durée de vie d'une réservation provisoire avant expiration (s). [validé] 900 s : surcompter vaut mieux que sous-compter. */
   RESERVATION_TTL_SECONDES: number;
+  /** Intervalle du minuteur qui libère les réservations expirées (s) ; 0 = minuteur désactivé (route seule). */
+  EXPIRATION_INTERVALLE_SECONDES: number;
 }
 
 const LONGUEUR_MIN_CLE = 16;
@@ -56,6 +58,7 @@ export function validerEnv(brut: Record<string, unknown>): Env {
     DB_TX_TIMEOUT_MS: entier('DB_TX_TIMEOUT_MS', 5000, 100, 60_000),
     DB_LOCK_TIMEOUT_MS: entier('DB_LOCK_TIMEOUT_MS', 3000, 100, 60_000),
     RESERVATION_TTL_SECONDES: entier('RESERVATION_TTL_SECONDES', 900, 1, 7 * 24 * 3600),
+    EXPIRATION_INTERVALLE_SECONDES: entier('EXPIRATION_INTERVALLE_SECONDES', 60, 0, 24 * 3600),
   };
 
   if (env.DB_LOCK_TIMEOUT_MS >= env.DB_TX_TIMEOUT_MS) {

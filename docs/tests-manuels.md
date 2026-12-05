@@ -122,7 +122,7 @@ curl -s -X POST "$BASE/liste-noire/NUMERO/levee/validation" -H "x-api-key: $CLE"
 
 La validation par `agent.alice` elle-même est refusée (422).
 
-Libération des réservations jamais confirmées (normalement appelée par un ordonnanceur) :
+Libération des réservations jamais confirmées. Le module la déclenche lui-même toutes les `EXPIRATION_INTERVALLE_SECONDES` (60 s par défaut, 0 = désactivé) ; l'appel manuel reste possible :
 
 ```bash
 curl -s -X POST "$BASE/reservations/expirer" -H "x-api-key: $CLE"

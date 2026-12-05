@@ -62,10 +62,13 @@ export class AccumulationsController {
 export class ReservationsController {
   constructor(private readonly accumulations: AccumulationsService) {}
 
-  /** Libère les réservations jamais confirmées (tâche planifiée, appelée par un ordonnanceur externe). */
+  /**
+   * Libère les réservations jamais confirmées. Le module la déclenche lui-même (MinuteurExpiration,
+   * EXPIRATION_INTERVALLE_SECONDES) ; la route reste pour un déclenchement manuel ou externe.
+   */
   @Post('expirer')
   @HttpCode(200)
-  @ApiOperation({ summary: 'Libérer les réservations jamais confirmées', description: 'Appelée par un ordonnanceur externe.' })
+  @ApiOperation({ summary: 'Libérer les réservations jamais confirmées', description: 'Déclenchée aussi par le minuteur du module (EXPIRATION_INTERVALLE_SECONDES, 60 s par défaut) ; appel manuel ou externe possible.' })
   @Reponses({ status: 200, description: '{ liberees, references, echecs }' })
   expirer(): Promise<ResultatExpiration> {
     return this.accumulations.expirer();
