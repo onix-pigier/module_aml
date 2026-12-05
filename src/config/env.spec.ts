@@ -28,6 +28,13 @@ describe('validerEnv', () => {
     expect(() => validerEnv({ DATABASE_URL: 'mysql://x', API_KEYS: CLE })).toThrow(/DATABASE_URL/);
   });
 
+  it('minuteur d’expiration : 60 s par défaut, 0 accepté (désactivé), négatif ou non entier refusé', () => {
+    expect(validerEnv({ DATABASE_URL: URL, API_KEYS: CLE }).EXPIRATION_INTERVALLE_SECONDES).toBe(60);
+    expect(validerEnv({ DATABASE_URL: URL, API_KEYS: CLE, EXPIRATION_INTERVALLE_SECONDES: '0' }).EXPIRATION_INTERVALLE_SECONDES).toBe(0);
+    expect(() => validerEnv({ DATABASE_URL: URL, API_KEYS: CLE, EXPIRATION_INTERVALLE_SECONDES: '-1' })).toThrow(/EXPIRATION_INTERVALLE_SECONDES/);
+    expect(() => validerEnv({ DATABASE_URL: URL, API_KEYS: CLE, EXPIRATION_INTERVALLE_SECONDES: '1.5' })).toThrow(/EXPIRATION_INTERVALLE_SECONDES/);
+  });
+
   it('refuse un PORT invalide', () => {
     expect(() => validerEnv({ DATABASE_URL: URL, API_KEYS: CLE, PORT: 'abc' })).toThrow(/PORT/);
   });

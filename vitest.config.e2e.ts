@@ -21,6 +21,8 @@ export default defineConfig({
     env: {
       DATABASE_URL: URL_BASE_TEST,
       API_KEYS: CLE_API_TEST,
+      // Minuteur d'expiration désactivé : la recette pilote l'horloge et appelle la route elle-même.
+      EXPIRATION_INTERVALLE_SECONDES: '0',
     },
   },
 });

@@ -72,7 +72,19 @@ curl -s http://localhost:3000/aml/v1/pays -H 'x-api-key: VOTRE_CLE'
 
 Attendu : la Côte d'Ivoire (XOF) et la Guinée (GNF).
 
-### 3. Après chaque `git pull`
+L'interface a quatre écrans : cumuls et réinitialisation, alertes, transactions signalées, liste noire (levée en deux étapes, par deux utilisateurs distincts).
+
+### 3. Données de démonstration
+
+L'API étant démarrée en local sur la base `aml` :
+
+```bash
+npm run demo:donnees
+```
+
+Le script rejoue par l'API, comme une plateforme, quelques évaluations et confirmations (environ 45 s) : un numéro à 93 % de son plafond journalier, une transaction signalée (scénario 17), une alerte après exécution (scénario 18), un numéro et une identité bannis (scénario 19). Il affiche à la fin les numéros et références à consulter dans `/admin`. Il peut être relancé : chaque passage utilise des numéros neufs. Il refuse une API qui n'est pas locale.
+
+### 4. Après chaque `git pull`
 
 ```bash
 npm ci && npx prisma migrate deploy && npx prisma generate && npm run build:admin
@@ -80,7 +92,7 @@ npm ci && npx prisma migrate deploy && npx prisma generate && npm run build:admi
 
 Prisma 7 ne régénère plus le client automatiquement (`src/generated/prisma`, non versionné) : un client périmé donne une erreur de compilation du type « Property 'dateLevee' does not exist ».
 
-### 4. Repartir de données vierges
+### 5. Repartir de données vierges
 
 Les scores dépendent des transactions déjà évaluées (cumuls, délai minimal, profil habituel). Pour rejouer les exemples de [docs/tests-manuels.md](docs/tests-manuels.md) depuis zéro, vider les données transactionnelles (le référentiel et les règles restent) :
 

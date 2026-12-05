@@ -21,12 +21,17 @@
 
   --color-succes: #10b981;
   --color-vigilance: #f59e0b;
-  --color-danger: #ef4444;
+  /* Rouge foncé : texte blanc ≥ 5:1 sur les boutons de réinitialisation et de levée (AA). */
+  --color-danger: #c62828;
+  --color-danger-fonce: #a51d1d;
 }
 
 @layer base {
   body {
     @apply bg-marque-50 font-sans text-encre antialiased;
+  }
+  ::selection {
+    @apply bg-marque-200 text-encre;
   }
   h1,
   h2,

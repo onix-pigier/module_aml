@@ -38,6 +38,7 @@ Une seule application déployable : l'API NestJS sert aussi la documentation (`/
 | `@nestjs/platform-express` | 12.6 | Serveur HTTP (Express 5) sous NestJS. |
 | `@nestjs/config` | 12.1 | Lecture et validation des variables d'environnement au démarrage (`src/config/env.ts`) : clés d'API, connexion à la base, délais de verrou, durée des réservations. Une variable invalide empêche le démarrage. |
 | `@nestjs/swagger` | 12.1 | Génère la documentation OpenAPI à partir du code et la publie sur `/docs` (page) et `/docs-json` (document à importer dans Postman ou Insomnia) : `src/documentation/openapi.ts`. |
+| Minuteur d'expiration (sans bibliothèque) | — | `src/accumulations/expiration.minuteur.ts` : libère toutes les `EXPIRATION_INTERVALLE_SECONDES` (60 s par défaut, 0 = désactivé) les réservations jamais confirmées, avec un simple `setInterval`. |
 | `reflect-metadata` | 0.2 | Métadonnées des décorateurs NestJS (`@Controller`, `@Injectable`…). |
 | `rxjs` | 7.8 | Dépendance interne de NestJS (flux d'événements). Non utilisée directement par le code métier. |
 
@@ -69,7 +70,7 @@ Application séparée dans `interface-admin/`, avec son propre `package.json`. `
 | Bibliothèque | Version | Utilité dans le projet |
 |---|---|---|
 | `next` | 16.4 | Construction de l'interface (App Router) et export statique (`output: 'export'`, `basePath: '/admin'`). En développement (`npm run dev:admin`, port 3001), relaie les appels `/aml/v1/*` vers l'API. |
-| `react`, `react-dom` | 19.3 | Composants de l'écran : identification, cible, cumuls par période et par règle, réinitialisation, dialogue de confirmation, résultat avant / après (`interface-admin/components/`). |
+| `react`, `react-dom` | 19.3 | Les quatre écrans d'exploitation (`interface-admin/components/ecran-*.tsx`) : cumuls par période et par règle avec réinitialisation (aperçu, dialogue de confirmation, avant / après), alertes, transactions signalées, liste noire avec levée en deux étapes. |
 | `tailwindcss`, `@tailwindcss/postcss` | 4.3 | Styles ; thème inspiré de l'identité InTouch, avec le bleu `#2e52c7` (`interface-admin/app/globals.css`). |
 | `@fontsource-variable/hanken-grotesk`, `@fontsource/raleway` | 5.3 | Polices hébergées avec l'application : aucune requête vers Google Fonts, compatible avec la politique de sécurité du contenu (CSP) stricte de `/admin`. |
 
@@ -100,6 +101,7 @@ Application séparée dans `interface-admin/`, avec son propre `package.json`. `
 | **Docker** (`Dockerfile`) | Image en deux étapes : construction de l'API et de l'interface, puis image d'exécution sans dépendances de développement, lancée sous l'utilisateur `node`, sans droits administrateur. Aucun secret dans l'image. |
 | **Docker Compose** (`docker-compose.yml`) | PostgreSQL 16 en local (conteneur `aml-pg16`, port 5436). |
 | **GitHub Actions** (`.github/workflows/ci.yml`) | À chaque push et chaque PR : types, lint, tests unitaires, build de l'API et de l'interface, recette e2e sur PostgreSQL 16, construction de l'image Docker. Une fonctionnalité est « terminée » quand sa recette passe ici (AGENTS.md §11). |
+| **Données de démonstration** (`scripts/demo-donnees.ts`) | `npm run demo:donnees` : rejoue par l'API quelques évaluations et confirmations sur la base locale `aml` pour remplir les écrans de `/admin` (scénarios 17 à 19). Refuse une API qui n'est pas locale. |
 | **k6** (`bench/`) | Mesure de latence hors CI : 10 requêtes/s pendant 60 s, plus le scénario 12 ; résultats dans [performance.md](performance.md). |
 
 ## 9. Tester à la main
@@ -130,4 +132,4 @@ Mode d'emploi : [tests-manuels.md](tests-manuels.md).
 
 ## Volontairement absent
 
-Redis, file de messages, microservices, autre ORM, outil de planification (l'expiration des réservations est déclenchée par un ordonnanceur externe via `POST /aml/v1/reservations/expirer`), service de télémétrie externe.
+Redis, file de messages, microservices, autre ORM, bibliothèque de planification (l'expiration des réservations passe par un simple minuteur du module, `src/accumulations/expiration.minuteur.ts`, toutes les `EXPIRATION_INTERVALLE_SECONDES` ; la route `POST /aml/v1/reservations/expirer` reste disponible), service de télémétrie externe.

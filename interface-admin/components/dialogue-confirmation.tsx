@@ -1,70 +1,78 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
-import type { Portee } from '@/lib/api';
-import { LIBELLE_PERIODE } from '@/lib/format';
-import { Bouton } from './ui';
+import type { Portee, ResultatReinitialisation } from '@/lib/api';
+import { LIBELLE_PERIODE, formatCible, formatMontant, formatTransactions, resumeReinitialisation } from '@/lib/format';
+import { Bouton, Dialogue } from './ui';
 
-/** Figure 17 : confirmation explicite d'une réinitialisation (portée, motif, auteur). */
+/**
+ * Figure 17 : confirmation explicite d'une réinitialisation. La cible est celle que l'API a normalisée
+ * (celle des cumuls affichés), et l'effet est chiffré : on confirme en voyant ce qui va changer.
+ */
 export function DialogueConfirmation({
   ouvert,
+  cible,
+  pays,
+  devise,
   portee,
   motif,
   auteur,
-  nbCompteurs,
+  apercu,
   chargement,
   onConfirmer,
   onAnnuler,
 }: {
   ouvert: boolean;
+  /** Cible renvoyée par l'API (« TELEPHONE +225… »). */
+  cible: string;
+  pays: string;
+  devise: string;
   portee: Portee;
   motif: string;
   auteur: string;
-  nbCompteurs: number;
+  apercu: ResultatReinitialisation;
   chargement: boolean;
   onConfirmer: () => void;
   onAnnuler: () => void;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const d = ref.current;
-    if (!d) return;
-    if (ouvert && !d.open) d.showModal();
-    if (!ouvert && d.open) d.close();
-  }, [ouvert]);
-
+  const resume = resumeReinitialisation(apercu);
   return (
-    <dialog
-      ref={ref}
-      onCancel={(e) => {
-        e.preventDefault();
-        if (!chargement) onAnnuler();
-      }}
-      aria-labelledby="titre-confirmation"
-      className="m-auto w-[min(92vw,520px)] rounded-2xl border border-danger/30 bg-white p-0 text-encre shadow-2xl backdrop:bg-encre/50 backdrop:backdrop-blur-sm"
-    >
-      <div className="border-b border-marque-100 px-6 py-4">
-        <h2 id="titre-confirmation" className="text-lg font-bold">
-          Confirmer la réinitialisation
-        </h2>
-      </div>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-2.5 px-6 py-5 text-sm">
-        <dt className="text-slate-500">Cible</dt>
+    <Dialogue ouvert={ouvert} titre="Confirmer la réinitialisation" chargement={chargement} onFermer={onAnnuler}>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-2.5 px-6 pt-5 text-sm">
+        <dt className="text-slate-600">Cible</dt>
         <dd className="font-semibold">
-          {portee.typeCible} {portee.valeurCible} · {portee.paysCode}
+          {formatCible(cible)} · {pays}
         </dd>
-        <dt className="text-slate-500">Périodes</dt>
+        <dt className="text-slate-600">Périodes</dt>
         <dd className="font-semibold">{portee.periode ? `${LIBELLE_PERIODE[portee.periode]} en cours` : 'Heure, jour, semaine et mois en cours'}</dd>
-        <dt className="text-slate-500">Compteurs</dt>
-        <dd className="font-semibold">{nbCompteurs}</dd>
-        <dt className="text-slate-500">Motif</dt>
+        <dt className="text-slate-600">Motif</dt>
         <dd className="whitespace-pre-wrap break-words font-semibold">{motif}</dd>
-        <dt className="text-slate-500">Auteur</dt>
+        <dt className="text-slate-600">Auteur</dt>
         <dd className="font-semibold">{auteur}</dd>
       </dl>
-      <p className="mx-6 rounded-xl bg-marque-50 px-4 py-3 text-xs text-marque-900">
-        Le confirmé est remis à zéro ; les transactions encore en réservation provisoire restent comptées. La date, l'auteur et le motif sont enregistrés sur chaque compteur.
-      </p>
+
+      <div className="px-6 pt-5">
+        <p className="mb-2 text-sm font-semibold">
+          Effet sur les cumuls (tous services, {apercu.compteurs.length} compteur{apercu.compteurs.length > 1 ? 's' : ''} au total)
+        </p>
+        <ul className="divide-y divide-marque-100 rounded-xl border border-marque-100 text-sm">
+          {resume.map((r) => (
+            <li key={r.periode} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 px-4 py-2.5">
+              <span className="font-semibold">{LIBELLE_PERIODE[r.periode]}</span>
+              <span className="tabular-nums">
+                <span className="text-slate-600">{formatMontant(r.avant.montantCumule, devise)}</span>
+                <span aria-hidden className="px-1.5 text-slate-500">→</span>
+                <span className="sr-only"> devient </span>
+                <span className="font-bold text-marque-800">{formatMontant(r.apres.montantCumule, devise)}</span>
+                <span className="ml-2 text-xs text-slate-600">({formatTransactions(r.apres.nbTransactions)})</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-3 text-xs text-slate-600">
+          Le confirmé est remis à zéro ; les transactions encore en réservation provisoire restent comptées. La date, l'auteur et le motif sont enregistrés sur chaque compteur.
+        </p>
+      </div>
+
       <div className="flex justify-end gap-3 px-6 py-5">
         <Bouton variante="secondaire" onClick={onAnnuler} disabled={chargement}>
           Annuler
@@ -73,6 +81,6 @@ export function DialogueConfirmation({
           Réinitialiser
         </Bouton>
       </div>
-    </dialog>
+    </Dialogue>
   );
 }
