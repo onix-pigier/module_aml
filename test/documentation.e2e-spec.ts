@@ -66,7 +66,7 @@ describe('Documentation OpenAPI /docs (e2e)', () => {
     expect(Object.keys(op.responses)).toEqual(expect.arrayContaining(['200', '400', '401', '409', '422', '500', '503']));
   });
 
-  it('routes du service conformité : en-tête x-utilisateur obligatoire', () => {
+  it("routes d'exploitation : en-tête x-utilisateur obligatoire, avec un nom d'exemple", () => {
     for (const [chemin, m] of [
       ['/aml/v1/accumulations/cumuls', 'get'],
       ['/aml/v1/accumulations/reinitialisation', 'post'],
@@ -75,6 +75,9 @@ describe('Documentation OpenAPI /docs (e2e)', () => {
     ]) {
       const entete = doc.paths[chemin][m].parameters.find((p: any) => p.name === 'x-utilisateur');
       expect(entete, chemin).toMatchObject({ in: 'header', required: true });
+      // Prérempli par Swagger, Postman et Insomnia : sans exemple, l'auteur enregistré était « string ».
+      // 23 caractères au plus, pour qu'une levée (« demandeur / validateur ») tienne dans valLev_LN.
+      expect(entete.schema.example, chemin).toMatch(/^[a-z.]{1,23}$/);
     }
   });
 });

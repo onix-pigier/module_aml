@@ -37,10 +37,17 @@ Décisions du 30/11/2026, après revue par les agents du projet (architect, code
 - **État V1** : contrôle des parties par liste noire interne, sur données normalisées, par correspondance exacte (téléphone E.164, agence, identité nom + prénom + date de naissance, ou numéro de pièce).
 - **Proposition V2** : correspondance approchée (variantes d'orthographe, translittération), listes de sanctions (ONU, UE, OFAC) et personnes politiquement exposées. Le KYC reste hors périmètre du module.
 
+### 6. Clés d'API par rôle
+
+- **État V1** : toute route `/aml/v1/…` exige l'en-tête `x-api-key` ; les clés sont listées dans `API_KEYS` (séparées par des virgules, 16 caractères au moins), comparées à temps constant et jamais journalisées. Toutes les clés ont les mêmes droits, et le module ne trace pas quelle clé a fait quel appel.
+- **Proposition V2** : un rôle par clé, **plateforme** (évaluation, simulation, confirmation, consultation d'une transaction) ou **exploitation** (cumuls, réinitialisation, liste noire et levées, alertes, transactions signalées), refusé en 403 hors de son rôle ; chaque évaluation, confirmation et action d'exploitation enregistre l'identifiant de la clé appelante (jamais la clé elle-même), pour savoir quelle plateforme ou quel poste d'exploitation est à l'origine d'un appel.
+- **Impact** : codes de réponse du mémoire (403 ajouté), colonne d'identifiant de clé dans `TRANSACTION` et dans la trace des actions d'exploitation (MLD), configuration des clés.
+
 ## Limites connues de la V1
 
 - **Réinitialisation à cheval sur un changement de tranche** : la confirmation recalcule les tranches en cours. Un aperçu à 10:59:58 et une confirmation à 11:00:02 ne visent pas la même heure. Le résultat avant / après montre les tranches réellement remises à zéro, et la trace (`dateReinit_Acc`, auteur, motif) reste exacte. L'interface `/admin` signale le décalage.
 - **Délai minimal** : deux évaluations d'un même numéro de part et d'autre d'un lundi 1er à 00:00 UTC ne partagent aucun compteur.
+- **Clés d'API sans rôle** : toutes les clés ont les mêmes droits. Une clé remise à la plateforme de paiement peut aussi appeler les routes d'exploitation (réinitialisation, levée), et le module ne sait pas quelle clé a fait un appel. L'auteur d'une action d'exploitation vient de l'en-tête `x-utilisateur`, déclaré par l'appelant : il est tracé, pas vérifié. La séparation repose sur la remise des clés côté InTouch (une clé par plateforme, une pour l'exploitation). Évolution 6.
 - **Double validation des levées** : le nom de l'utilisateur (`x-utilisateur`) est déclaratif ; la séparation des personnes repose sur la gestion des clés d'API et des comptes côté InTouch.
 - **Transaction exécutée jamais confirmée** : elle échappe aux règles APRÈS (RG 18) ; sa réservation expire au bout de `RESERVATION_TTL_SECONDES` (900 s) et son montant sort des cumuls jusqu'à une confirmation tardive, qui le recompte.
 - **Erreur persistante des règles APRÈS** : une erreur persistante des règles APRÈS empêche les confirmations. Les réservations restent PROVISOIRE, donc comptées dans les cumuls, jusqu'à leur expiration (`RESERVATION_TTL_SECONDES`, 900 s) ; ensuite, les cumuls sont sous-évalués jusqu'au rejeu. La confirmation est en tout ou rien (500 ou 503, transaction EN_ATTENTE, réservations PROVISOIRE) ; après l'expiration, le rejeu recompte la réservation une seule fois.

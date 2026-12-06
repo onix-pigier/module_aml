@@ -2,6 +2,16 @@ import type { CumulsCible } from '@/lib/api';
 import { LIBELLE_PERIMETRE, LIBELLE_PERIODE, PERIMETRES, PERIODES, formatCible, formatMontant, formatPlafond, formatTranche, formatTransactions } from '@/lib/format';
 import { Carte, Jauge, Tableau } from './ui';
 
+/**
+ * Tableau « Par règle » vide : pour un partenaire, rappelle pourquoi ses cumuls peuvent rester à zéro.
+ * Le tableau ne liste que les plafonds contrôlés avant l'exécution et applicables à cette cible (une règle
+ * APRÈS ou restreinte à d'autres partenaires n'y figure pas) : le message ne dit rien de plus.
+ */
+const aucunPlafond = (cible: string) =>
+  cible.startsWith('PARTENAIRE ')
+    ? "Aucun plafond contrôlé avant l'exécution ne vise ce partenaire. Les cumuls d'un partenaire ne sont tenus que si une règle active du pays cible les partenaires."
+    : 'Aucune règle de cumul ou de nombre ne vise cette cible.';
+
 /** Figure 16 : cumuls de l'heure, du jour, de la semaine et du mois en cours, puis plafonds par règle. */
 export function Cumuls({ cumuls }: { cumuls: CumulsCible }) {
   return (
@@ -9,7 +19,7 @@ export function Cumuls({ cumuls }: { cumuls: CumulsCible }) {
       titre="Cumuls en cours"
       sousTitre={
         <>
-          <span className="font-semibold text-encre">{formatCible(cumuls.cible)}</span> · {cumuls.pays} ({cumuls.devise}) · réservations provisoires comprises
+          <span className="font-semibold text-encre">{formatCible(cumuls.cible)}</span> · {cumuls.pays} ({cumuls.devise}) · heure du serveur (UTC)
         </>
       }
     >
@@ -40,7 +50,7 @@ export function Cumuls({ cumuls }: { cumuls: CumulsCible }) {
       <h3 className="mb-3 mt-8 text-base font-bold text-encre">Par règle</h3>
       <Tableau
         entetes={[{ libelle: 'Règle' }, { libelle: 'Cumul', nombre: true }, { libelle: 'Maximum', nombre: true }, { libelle: 'Reste', nombre: true }, { libelle: 'Consommation', nombre: true }]}
-        vide={cumuls.regles.length === 0 ? 'Aucune règle de cumul ou de nombre ne vise cette cible.' : undefined}
+        vide={cumuls.regles.length === 0 ? aucunPlafond(cumuls.cible) : undefined}
       >
         {cumuls.regles.map((r, i) => {
           const valeur = (n: number) => formatPlafond(n, r.mesure, cumuls.devise);

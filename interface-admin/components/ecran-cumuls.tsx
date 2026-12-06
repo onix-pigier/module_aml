@@ -19,10 +19,11 @@ import {
 } from '@/lib/api';
 import { LIBELLE_PERIODE, LIBELLE_TYPE_CIBLE, PERIODES, formatCible } from '@/lib/format';
 
-const TYPES: { valeur: TypeCible; exemple: string }[] = [
-  { valeur: 'TELEPHONE', exemple: '0505998877 ou +2250505998877' },
-  { valeur: 'AGENCE', exemple: 'AG_TOTAL_01' },
-  { valeur: 'PARTENAIRE', exemple: 'PART_TOTAL' },
+const TYPES: { valeur: TypeCible; aide: string }[] = [
+  { valeur: 'TELEPHONE', aide: 'Ex. 0505998877 ou +2250505998877' },
+  { valeur: 'AGENCE', aide: 'Ex. AG_TOTAL_01' },
+  // Compteurs de partenaire tenus seulement si une règle active du pays cible les partenaires (AGENTS.md §12).
+  { valeur: 'PARTENAIRE', aide: "Ex. PART_TOTAL. Cumuls tenus seulement si une règle active du pays cible les partenaires." },
 ];
 
 type Retour = { genre: GenreMessage; texte: string } | null;
@@ -108,7 +109,7 @@ export function EcranCumuls({ ids, pays }: { ids: Identifiants; pays: Pays[] }) 
     }
   }
 
-  const exemple = TYPES.find((t) => t.valeur === typeCible)!.exemple;
+  const aide = TYPES.find((t) => t.valeur === typeCible)!.aide;
   const devise = cumuls?.devise ?? pays.find((p) => p.code === paysCode)?.devise ?? '';
   const affiche = apercu?.resultat ?? resultat;
 
@@ -140,7 +141,7 @@ export function EcranCumuls({ ids, pays }: { ids: Identifiants; pays: Pays[] }) 
                 ))}
               </div>
             </fieldset>
-            <Champ libelle="Valeur" aide={`Ex. ${exemple}`}>
+            <Champ libelle="Valeur" aide={aide}>
               <input type="text" required maxLength={30} spellCheck={false} value={valeur} onChange={(e) => setValeur(e.target.value)} className={classeSaisie} />
             </Champ>
             <Bouton type="submit" className="w-full" chargement={consultation.enCours}>

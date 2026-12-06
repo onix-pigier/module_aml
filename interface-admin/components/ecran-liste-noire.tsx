@@ -11,11 +11,32 @@ import {
   type StatutInscription,
   type TypeCibleInscription,
 } from '@/lib/api';
-import { LIBELLE_ORIGINE, LIBELLE_STATUT_INSCRIPTION, LIBELLE_TYPE_CIBLE, cibleInscription, etapeLevee, formatDateHeure } from '@/lib/format';
+import { LIBELLE_STATUT_INSCRIPTION, LIBELLE_TYPE_CIBLE, cibleInscription, etapeLevee, formatCause, formatDateHeure, lireCause } from '@/lib/format';
 
 type Filtre = { statut?: StatutInscription; typeCible?: TypeCibleInscription };
 const texteErreur = (e: unknown) => (e instanceof ErreurApi ? e.message : 'Erreur inattendue.');
 const TON_STATUT: Record<StatutInscription, Ton> = { ACTIVE: 'danger', LEVEE_DEMANDEE: 'avertissement', LEVEE: 'neutre' };
+
+/** Cause d'une inscription : titre, règle qui a banni la cible (code puis intitulé), puis constat ou auteur. */
+function CelluleCause({ inscription }: { inscription: Inscription }) {
+  const c = lireCause(inscription);
+  return (
+    <>
+      <span className="block">{c.titre}</span>
+      {c.regle && (
+        <span className="mt-0.5 block text-xs text-slate-600">
+          <span className="break-all font-mono font-semibold text-encre">{c.regle.code}</span>
+          {c.regle.intitule && ` · ${c.regle.intitule}`}
+        </span>
+      )}
+      {c.details.map((d) => (
+        <span key={d} className="block text-xs text-slate-600">
+          {d}
+        </span>
+      ))}
+    </>
+  );
+}
 
 /**
  * Écran « Liste noire » (BF5, BF10, scénario 10) : inscriptions, plus récentes d'abord, et levée en
@@ -127,12 +148,8 @@ export function EcranListeNoire({ ids }: { ids: Identifiants }) {
                     <span className="block text-xs text-slate-600">{LIBELLE_TYPE_CIBLE[i.typeCible]}</span>
                     <span className="block font-semibold">{cibleInscription(i)}</span>
                   </td>
-                  <td className="min-w-56 py-3">
-                    <span className="block">{i.cause}</span>
-                    <span className="block text-xs text-slate-600">
-                      {LIBELLE_ORIGINE[i.origine]}
-                      {i.description ? ` · ${i.description}` : ''}
-                    </span>
+                  <td className="min-w-64 py-3">
+                    <CelluleCause inscription={i} />
                   </td>
                   <td className="whitespace-nowrap py-3 tabular-nums">{formatDateHeure(i.dateInscription)}</td>
                   <td className="py-3">
@@ -180,7 +197,7 @@ export function EcranListeNoire({ ids }: { ids: Identifiants }) {
               {LIBELLE_TYPE_CIBLE[levee.inscription.typeCible]} {cibleInscription(levee.inscription)}
             </dd>
             <dt className="text-slate-600">Cause</dt>
-            <dd className="font-semibold">{levee.inscription.cause}</dd>
+            <dd className="font-semibold">{formatCause(levee.inscription.cause)}</dd>
             {levee.etape === 'validation' && (
               <>
                 <dt className="text-slate-600">Demandée par</dt>

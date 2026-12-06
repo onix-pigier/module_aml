@@ -8,6 +8,8 @@ import {
   formatMontant,
   formatNombre,
   formatPlafond,
+  lireCause,
+  lireMotif,
   matriceCompteurs,
   resumeReinitialisation,
   valeurCible,
@@ -109,5 +111,96 @@ describe('liste noire', () => {
     expect(etapeLevee(demandee, ' AWA.KONE ')).toBe('attendre');
     expect(etapeLevee(demandee, 'yao.konan')).toBe('valider');
     expect(etapeLevee(inscription({ statut: 'LEVEE', validationLevee: 'Awa.Kone / yao.konan' }), 'yao.konan')).toBeNull();
+  });
+});
+
+// Motifs réels produits par le serveur (npm run demo:donnees), format de src/evaluations/alertes-regles.ts.
+const MOTIF_NOMBRE =
+  '[R_NB_CONFIRME_DEMO] Un numéro ne doit pas dépasser 2 retraits réussis par heure — TELEPHONE +2250791689320 — Nombre de transactions : 3 pour un maximum de 2';
+const MOTIF_ECART =
+  '[R_ECART_PROFIL_DEMO] Retrait supérieur à 3 fois la moyenne du numéro — TELEPHONE +2250798560237 — Montant comparé au profil habituel : 61000 pour un maximum de 60000 (300 % de la moyenne 20000, 3 réussies en 30 j)';
+const MOTIF_LISTE_NOIRE =
+  '[R_LISTE_NOIRE_CI] Partie inscrite en liste noire (règle technique) — IDENTITE KONE AYA — inscription cmxazc2yb0001lxijecuqxook : Règle R_NB_CONFIRME_DEMO : bannissement automatique';
+
+describe('lireMotif — motif d’alerte découpé en règle, cible et constat', () => {
+  it('mesure de nombre : constat lisible, sans « pour un maximum de »', () => {
+    expect(lireMotif(MOTIF_NOMBRE)).toEqual({
+      regle: 'R_NB_CONFIRME_DEMO',
+      intitule: 'Un numéro ne doit pas dépasser 2 retraits réussis par heure',
+      cible: 'Téléphone +2250791689320',
+      constat: 'Nombre de transactions : 3 pour 2 au plus',
+      precision: null,
+    });
+  });
+  it('écart au profil : montants groupés, profil habituel en précision', () => {
+    expect(lireMotif(MOTIF_ECART)).toMatchObject({
+      constat: `Montant comparé au profil habituel : ${formatNombre(61000)} pour ${formatNombre(60000)} au plus`,
+      precision: `300 % de la moyenne ${formatNombre(20000)}, 3 réussies en 30 j`,
+    });
+  });
+  it('délai minimal : unité en secondes sur les valeurs, « au moins »', () => {
+    expect(lireMotif('[R_DELAI_NUMERO] Délai minimal — TELEPHONE +2250701020304 — Délai depuis la transaction précédente (s) : 5 pour un minimum de 10')).toMatchObject({
+      constat: 'Délai depuis la transaction précédente : 5 s pour 10 s au moins',
+    });
+  });
+  it('partie listée : identité avec espaces, cause reformulée en constat, numéro d’inscription en précision', () => {
+    expect(lireMotif(MOTIF_LISTE_NOIRE)).toEqual({
+      regle: 'R_LISTE_NOIRE_CI',
+      intitule: 'Partie inscrite en liste noire (règle technique)',
+      cible: 'Identité KONE AYA',
+      constat: 'Bannissement automatique par la règle R_NB_CONFIRME_DEMO',
+      precision: 'Inscription n° cmxazc2yb0001lxijecuqxook',
+    });
+  });
+  it('intitulé libre contenant « — CIBLE valeur — » : la seule découpe retenue est celle du serveur', () => {
+    // Avec une découpe au premier « — », la cible lue aurait été « Agence X ».
+    const motif =
+      '[R_LIBRE] Retrait max — AGENCE X — puis contrôle — TELEPHONE +2250701020304 — Montant cumulé : 5 pour un maximum de 3';
+    expect(lireMotif(motif)).toMatchObject({
+      intitule: 'Retrait max — AGENCE X — puis contrôle',
+      cible: 'Téléphone +2250701020304',
+      constat: 'Montant cumulé : 5 pour 3 au plus',
+    });
+  });
+  it('libellé de mesure inconnu du serveur : null plutôt qu’une découpe hasardeuse', () => {
+    expect(lireMotif('[R] Intitulé — TELEPHONE +2250701020304 — Autre mesure : 5 pour un maximum de 3')).toBeNull();
+  });
+  it('motif tronqué (255 caractères) ou hors format : null, l’écran l’affiche tel quel', () => {
+    expect(lireMotif(`${MOTIF_ECART.slice(0, 254)}…`)).toBeNull();
+    expect(lireMotif('Motif libre')).toBeNull();
+  });
+});
+
+describe('lireCause — cause d’une inscription en liste noire', () => {
+  const banni = { origine: 'AUTOMATIQUE' as const, cause: 'Règle R_NB_CONFIRME_DEMO : bannissement automatique', description: MOTIF_NOMBRE };
+  it('numéro banni : règle avec son intitulé, constat', () => {
+    expect(lireCause(inscription(banni))).toEqual({
+      titre: 'Bannissement automatique',
+      regle: { code: 'R_NB_CONFIRME_DEMO', intitule: 'Un numéro ne doit pas dépasser 2 retraits réussis par heure' },
+      details: ['Nombre de transactions : 3 pour 2 au plus'],
+    });
+  });
+  it('identité bannie avec le numéro : l’écran dit pourquoi un téléphone apparaît', () => {
+    expect(lireCause(inscription({ ...banni, typeCible: 'IDENTITE', telephone: null, nom: 'KONE', prenoms: 'AYA' })).details).toEqual([
+      'Nombre de transactions : 3 pour 2 au plus',
+      "Identité déclarée dans l'opération (Téléphone +2250791689320)",
+    ]);
+  });
+  it('inscription manuelle dont la cause imite un bannissement : jamais affichée comme bannissement automatique', () => {
+    expect(
+      lireCause(inscription({ origine: 'MANUELLE', cause: 'Règle R_INTERDICTION : bannissement automatique', description: 'Inscription manuelle par awa.kone' })),
+    ).toEqual({ titre: 'Règle R_INTERDICTION : bannissement automatique', regle: null, details: ['Inscription manuelle par awa.kone'] });
+  });
+  it('inscription manuelle : cause saisie, auteur et complément', () => {
+    expect(
+      lireCause(inscription({ origine: 'MANUELLE', cause: 'Fraude avérée signalée par le partenaire', description: 'Inscription manuelle par awa.kone — signalement du 01/12' })),
+    ).toEqual({ titre: 'Fraude avérée signalée par le partenaire', regle: null, details: ['Inscription manuelle par awa.kone', 'signalement du 01/12'] });
+  });
+  it('description hors format : cause et description telles quelles, origine en tête', () => {
+    expect(lireCause(inscription({ origine: 'AUTOMATIQUE', cause: 'Autre cause', description: 'Texte libre' }))).toEqual({
+      titre: 'Autre cause',
+      regle: null,
+      details: ['Automatique', 'Texte libre'],
+    });
   });
 });

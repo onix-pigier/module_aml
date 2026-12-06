@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Bouton, Carte, Champ, Message, Pastille, Tableau, classeSaisie, type Ton } from './ui';
 import { ErreurApi, listerAlertes, listerSignalees, type Alerte, type Identifiants, type Pays, type StatutAlerte, type TransactionSignalee } from '@/lib/api';
-import { LIBELLE_CONSEQUENCE, LIBELLE_STATUT_ALERTE, LIBELLE_STATUT_OPERATIONNEL, formatDateHeure, formatMontant } from '@/lib/format';
+import { LIBELLE_CONSEQUENCE, LIBELLE_STATUT_ALERTE, LIBELLE_STATUT_OPERATIONNEL, formatDateHeure, formatMontant, lireMotif } from '@/lib/format';
 
 const texteErreur = (e: unknown) => (e instanceof ErreurApi ? e.message : 'Erreur inattendue.');
 const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? 's' : ''}`;
@@ -27,6 +27,66 @@ function useListe<T, F>(lire: (filtre: F) => Promise<T[]>, initial: F) {
 }
 
 const TON_CONSEQUENCE: Record<Alerte['consequence'], Ton> = { ALERTE: 'avertissement', BLOCAGE: 'danger', BANNISSEMENT: 'danger' };
+
+/** Cible affichée comme dans la liste noire : type au-dessus, valeur en gras (« Téléphone +225… »). */
+function CelluleCible({ cible }: { cible: string }) {
+  const espace = cible.indexOf(' ');
+  return (
+    <>
+      <span className="block text-xs text-slate-600">{espace < 0 ? '' : cible.slice(0, espace)}</span>
+      <span className="block break-words font-semibold">{espace < 0 ? cible : cible.slice(espace + 1)}</span>
+    </>
+  );
+}
+
+/**
+ * Ligne d'alerte : le motif du serveur est découpé en règle, cible et constat. Un motif hors format
+ * (tronqué à 255 caractères) est affiché tel quel sur les trois colonnes, sous le code de sa règle.
+ */
+function LigneAlerte({ a }: { a: Alerte }) {
+  const lu = lireMotif(a.motif);
+  return (
+    <tr className="align-top hover:bg-marque-50/50">
+      <td className="whitespace-nowrap py-3 tabular-nums">{formatDateHeure(a.dateHeure)}</td>
+      <td className="py-3">
+        <Pastille ton={TON_CONSEQUENCE[a.consequence]}>{LIBELLE_CONSEQUENCE[a.consequence]}</Pastille>
+      </td>
+      {lu ? (
+        <>
+          <td className="min-w-48 py-3">
+            <span className="block break-all font-mono text-xs font-semibold text-encre">{lu.regle}</span>
+            <span className="block text-xs text-slate-600">{lu.intitule}</span>
+          </td>
+          <td className="py-3">
+            <CelluleCible cible={lu.cible} />
+          </td>
+          <td className="min-w-56 py-3">
+            <span className="block">{lu.constat}</span>
+            {lu.precision && <span className="block text-xs text-slate-600">{lu.precision}</span>}
+          </td>
+        </>
+      ) : (
+        <td colSpan={3} className="py-3">
+          <span className="block break-all font-mono text-xs font-semibold text-encre">{a.regle}</span>
+          <span className="block leading-relaxed">{a.motif}</span>
+        </td>
+      )}
+      <td className="py-3">
+        {/* Référence de 30 caractères au plus : sur une ligne. */}
+        <span className="block whitespace-nowrap font-mono text-xs">{a.transaction}</span>
+        {/* Inscription créée par un bannissement ; celle d'une partie déjà listée est dans le constat. */}
+        {a.listeNoire && (a.consequence === 'BANNISSEMENT' || !lu) && (
+          <span className="mt-1 block text-xs text-slate-600">
+            Inscription n° <span className="whitespace-nowrap font-mono">{a.listeNoire}</span>
+          </span>
+        )}
+      </td>
+      <td className="py-3">
+        <Pastille ton="neutre">{LIBELLE_STATUT_ALERTE[a.statut]}</Pastille>
+      </td>
+    </tr>
+  );
+}
 
 /** Écran « Alertes » (BF11) : alertes, plus récentes d'abord, filtrées par statut de traitement et par agence impliquée. */
 export function EcranAlertes({ ids }: { ids: Identifiants }) {
@@ -70,25 +130,20 @@ export function EcranAlertes({ ids }: { ids: Identifiants }) {
             {pluriel(liste.lignes.length, 'alerte')}
           </p>
           <Tableau
-            entetes={[{ libelle: 'Date (UTC)' }, { libelle: 'Conséquence' }, { libelle: 'Motif' }, { libelle: 'Transaction' }, { libelle: 'Statut' }]}
+            entetes={[
+              { libelle: 'Date (UTC)' },
+              { libelle: 'Conséquence' },
+              { libelle: 'Règle' },
+              { libelle: 'Cible' },
+              { libelle: 'Constat' },
+              { libelle: 'Transaction' },
+              { libelle: 'Statut' },
+            ]}
             vide={liste.lignes.length === 0 ? 'Aucune alerte pour ces filtres.' : undefined}
-            largeurMin={820}
+            largeurMin={1100}
           >
             {liste.lignes.map((a) => (
-              <tr key={a.numero} className="align-top hover:bg-marque-50/50">
-                <td className="whitespace-nowrap py-3 tabular-nums">{formatDateHeure(a.dateHeure)}</td>
-                <td className="py-3">
-                  <Pastille ton={TON_CONSEQUENCE[a.consequence]}>{LIBELLE_CONSEQUENCE[a.consequence]}</Pastille>
-                </td>
-                <td className="min-w-72 py-3 leading-relaxed">{a.motif}</td>
-                <td className="py-3">
-                  <span className="block break-all font-mono text-xs">{a.transaction}</span>
-                  {a.listeNoire && <span className="mt-1 block text-xs text-slate-600">Liste noire n° {a.listeNoire}</span>}
-                </td>
-                <td className="py-3">
-                  <Pastille ton="neutre">{LIBELLE_STATUT_ALERTE[a.statut]}</Pastille>
-                </td>
-              </tr>
+              <LigneAlerte key={a.numero} a={a} />
             ))}
           </Tableau>
         </>
