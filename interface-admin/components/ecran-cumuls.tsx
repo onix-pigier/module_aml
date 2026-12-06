@@ -23,7 +23,7 @@ const TYPES: { valeur: TypeCible; aide: string }[] = [
   { valeur: 'TELEPHONE', aide: 'Ex. 0505998877 ou +2250505998877' },
   { valeur: 'AGENCE', aide: 'Ex. AG_TOTAL_01' },
   // Compteurs de partenaire tenus seulement si une règle active du pays cible les partenaires (AGENTS.md §12).
-  { valeur: 'PARTENAIRE', aide: "Ex. PART_TOTAL. Cumuls tenus seulement si une règle du pays cible les partenaires." },
+  { valeur: 'PARTENAIRE', aide: "Ex. PART_TOTAL. Cumuls tenus seulement si une règle active du pays cible les partenaires." },
 ];
 
 type Retour = { genre: GenreMessage; texte: string } | null;

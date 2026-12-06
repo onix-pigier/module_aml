@@ -2,10 +2,14 @@ import type { CumulsCible } from '@/lib/api';
 import { LIBELLE_PERIMETRE, LIBELLE_PERIODE, PERIMETRES, PERIODES, formatCible, formatMontant, formatPlafond, formatTranche, formatTransactions } from '@/lib/format';
 import { Carte, Jauge, Tableau } from './ui';
 
-/** Tableau « Par règle » vide : pour un partenaire, rappelle pourquoi ses cumuls restent à zéro. */
+/**
+ * Tableau « Par règle » vide : pour un partenaire, rappelle pourquoi ses cumuls peuvent rester à zéro.
+ * Le tableau ne liste que les plafonds contrôlés avant l'exécution et applicables à cette cible (une règle
+ * APRÈS ou restreinte à d'autres partenaires n'y figure pas) : le message ne dit rien de plus.
+ */
 const aucunPlafond = (cible: string) =>
   cible.startsWith('PARTENAIRE ')
-    ? "Aucun plafond de ce pays ne vise un partenaire. Les cumuls d'un partenaire ne sont tenus que si une règle du pays cible les partenaires."
+    ? "Aucun plafond contrôlé avant l'exécution ne vise ce partenaire. Les cumuls d'un partenaire ne sont tenus que si une règle active du pays cible les partenaires."
     : 'Aucune règle de cumul ou de nombre ne vise cette cible.';
 
 /** Figure 16 : cumuls de l'heure, du jour, de la semaine et du mois en cours, puis plafonds par règle. */

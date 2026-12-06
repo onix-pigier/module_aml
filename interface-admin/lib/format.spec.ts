@@ -152,6 +152,19 @@ describe('lireMotif — motif d’alerte découpé en règle, cible et constat',
       precision: 'Inscription n° cmxazc2yb0001lxijecuqxook',
     });
   });
+  it('intitulé libre contenant « — CIBLE valeur — » : la seule découpe retenue est celle du serveur', () => {
+    // Avec une découpe au premier « — », la cible lue aurait été « Agence X ».
+    const motif =
+      '[R_LIBRE] Retrait max — AGENCE X — puis contrôle — TELEPHONE +2250701020304 — Montant cumulé : 5 pour un maximum de 3';
+    expect(lireMotif(motif)).toMatchObject({
+      intitule: 'Retrait max — AGENCE X — puis contrôle',
+      cible: 'Téléphone +2250701020304',
+      constat: 'Montant cumulé : 5 pour 3 au plus',
+    });
+  });
+  it('libellé de mesure inconnu du serveur : null plutôt qu’une découpe hasardeuse', () => {
+    expect(lireMotif('[R] Intitulé — TELEPHONE +2250701020304 — Autre mesure : 5 pour un maximum de 3')).toBeNull();
+  });
   it('motif tronqué (255 caractères) ou hors format : null, l’écran l’affiche tel quel', () => {
     expect(lireMotif(`${MOTIF_ECART.slice(0, 254)}…`)).toBeNull();
     expect(lireMotif('Motif libre')).toBeNull();
@@ -172,6 +185,11 @@ describe('lireCause — cause d’une inscription en liste noire', () => {
       'Nombre de transactions : 3 pour 2 au plus',
       "Identité déclarée dans l'opération (Téléphone +2250791689320)",
     ]);
+  });
+  it('inscription manuelle dont la cause imite un bannissement : jamais affichée comme bannissement automatique', () => {
+    expect(
+      lireCause(inscription({ origine: 'MANUELLE', cause: 'Règle R_INTERDICTION : bannissement automatique', description: 'Inscription manuelle par awa.kone' })),
+    ).toEqual({ titre: 'Règle R_INTERDICTION : bannissement automatique', regle: null, details: ['Inscription manuelle par awa.kone'] });
   });
   it('inscription manuelle : cause saisie, auteur et complément', () => {
     expect(

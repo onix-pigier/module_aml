@@ -117,9 +117,24 @@ export interface MotifLu {
 // Formats fixés par le serveur (src/evaluations/alertes-regles.ts, motifAlerte ; evaluations.service.ts, partie listée) :
 // « [CODE] intitulé — CIBLE valeur — mesure : valeur pour un maximum (ou minimum) de seuil[ (profil)] »
 // « [CODE] intitulé — CIBLE valeur — inscription numéro : cause ».
-const MOTIF = /^\[([^\]]+)\] (.+?) — ((?:TELEPHONE|AGENCE|PARTENAIRE|IDENTITE) .+?) — (.+)$/s;
-const MESURE = /^(.+?) : (\d+) pour un (maximum|minimum) de (\d+)(?: \((.+)\))?$/s;
-const INSCRIPTION = /^inscription (\S+) : (.+)$/s;
+// L'intitulé est libre et peut contenir « — » : chaque format est une seule expression ancrée, la cible
+// a la forme stricte de ses valeurs (E.164 ou code sans espace ; identité = nom et prénoms normalisés,
+// lettres seules) et la mesure est l'un des libellés du serveur (LIBELLE_MESURE), pour que la seule
+// découpe possible soit la bonne. Sinon, le motif est affiché tel quel.
+const CIBLE = '(?:TELEPHONE|AGENCE|PARTENAIRE) \\S+|IDENTITE \\S+ \\S+';
+const LIBELLES_MESURE = [
+  'Montant par transaction',
+  'Nombre de transactions',
+  'Montant cumulé',
+  'Série de montants identiques',
+  'Délai depuis la transaction précédente \\(s\\)',
+  'Montant comparé au profil habituel',
+].join('|');
+const MOTIF_MESURE = new RegExp(
+  `^\\[([^\\]]+)\\] (.+?) — (${CIBLE}) — (${LIBELLES_MESURE}) : (\\d+) pour un (maximum|minimum) de (\\d+)(?: \\((.+)\\))?$`,
+  's',
+);
+const MOTIF_INSCRIPTION = new RegExp(`^\\[([^\\]]+)\\] (.+?) — (${CIBLE}) — inscription (\\S+) : (.+)$`, 's');
 const BANNISSEMENT = /^Règle (\S+) : bannissement automatique$/;
 const MANUELLE = /^Inscription manuelle par (.+?)(?: — (.+))?$/s;
 
@@ -131,22 +146,21 @@ const grouperNombres = (texte: string) => texte.replace(/\d{4,}/g, (n) => format
  * (motif tronqué à 255 caractères, ancien format) : l'écran affiche alors le motif tel quel.
  */
 export function lireMotif(motif: string): MotifLu | null {
-  const m = MOTIF.exec(motif);
-  if (!m) return null;
-  const [, regle, intitule, cible, suite] = m;
-  const base = { regle, intitule, cible: formatCible(cible) };
-  const inscription = INSCRIPTION.exec(suite);
-  // Partie déjà listée : la raison de l'inscription compte plus que son numéro.
-  if (inscription) return { ...base, constat: formatCause(inscription[2]), precision: `Inscription n° ${inscription[1]}` };
-  const mesure = MESURE.exec(suite);
+  const inscription = MOTIF_INSCRIPTION.exec(motif);
+  if (inscription) {
+    const [, regle, intitule, cible, numero, cause] = inscription;
+    // Partie déjà listée : la raison de l'inscription compte plus que son numéro.
+    return { regle, intitule, cible: formatCible(cible), constat: formatCause(cause), precision: `Inscription n° ${numero}` };
+  }
+  const mesure = MOTIF_MESURE.exec(motif);
   if (!mesure) return null;
-  const [, libelle, valeur, borne, seuil, profil] = mesure;
+  const [, regle, intitule, cible, libelle, valeur, borne, seuil, profil] = mesure;
   // Le délai est en secondes : l'unité suit les valeurs plutôt que le libellé.
   const unite = libelle.endsWith(' (s)') ? ' s' : '';
   const constat =
     `${libelle.replace(/ \(s\)$/, '')} : ${formatNombre(Number(valeur))}${unite} pour ` +
     `${formatNombre(Number(seuil))}${unite} ${borne === 'maximum' ? 'au plus' : 'au moins'}`;
-  return { ...base, constat, precision: profil ? grouperNombres(profil) : null };
+  return { regle, intitule, cible: formatCible(cible), constat, precision: profil ? grouperNombres(profil) : null };
 }
 
 /** Cause d'inscription en une ligne : « Règle X : bannissement automatique » → « Bannissement automatique par la règle X ». */
@@ -169,7 +183,8 @@ export interface CauseLue {
  * de bannissement, découpé ici ; une inscription manuelle porte son auteur. Sinon, cause et description telles quelles.
  */
 export function lireCause(i: Inscription): CauseLue {
-  const banni = BANNISSEMENT.exec(i.cause);
+  // Seule une inscription automatique est un bannissement : une cause manuelle peut reprendre ce texte.
+  const banni = i.origine === 'AUTOMATIQUE' ? BANNISSEMENT.exec(i.cause) : null;
   const motif = i.origine === 'AUTOMATIQUE' && i.description ? lireMotif(i.description) : null;
   if (banni && motif) {
     // L'identité déclarée est bannie avec la cible qui a violé la règle : le motif nomme cette cible.
