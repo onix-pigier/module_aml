@@ -14,7 +14,7 @@ Inventaire du projet au 05/12/2026, versions effectivement installées (`npm ls`
 | Documentation API | Swagger / OpenAPI | `@nestjs/swagger` 12.1 |
 | Interface `/admin` | Next.js + React + Tailwind CSS | 16.4 / 19.3 / 4.3 |
 | Tests | Vitest + Supertest | 4.1 / 7.3 |
-| Qualité | oxlint, TypeScript, Prettier | 1.95 / 6.0 / 3.10 |
+| Qualité | oxlint, TypeScript (`npm run check`) | 1.95 / 6.0 |
 | Conteneurs | Docker, Docker Compose | image `node:22-alpine`, `postgres:16-alpine` |
 | Intégration continue | GitHub Actions | `.github/workflows/ci.yml` |
 | Mesure de charge | k6 | 2.4 (image `grafana/k6`) |
@@ -47,8 +47,8 @@ Une seule application déployable : l'API NestJS sert aussi la documentation (`/
 | Bibliothèque / outil | Version | Utilité dans le projet |
 |---|---|---|
 | **PostgreSQL 16** | 16 | Base unique : tables du MLD du mémoire (9 entités ; 14 associations, dont 6 composites en tables : IMPLIQUER, ALIMENTER, EVALUER, CONCERNER, ENCADRER, VISER), contraintes `CHECK` (compteurs jamais négatifs, cible de liste noire renseignée, montant positif), verrous de ligne `FOR NO KEY UPDATE` sur les compteurs et verrous consultatifs (`pg_advisory_xact_lock`) sur la liste noire pour la concurrence (scénario 12). Lancée par `docker-compose.yml` (port 5436). |
-| `prisma` (CLI) | 7.10 | Migrations (`prisma/migrations/`, une par évolution du schéma), génération du client, seed du référentiel et des règles (`prisma/seed.ts`). Configuration : `prisma.config.ts`. |
-| `@prisma/client` | 7.10 | Client typé généré depuis `prisma/schema.prisma` (traduction directe du MLD, noms du MPD conservés par `@map`) dans `src/generated/prisma` (non versionné : `npx prisma generate`). |
+| `prisma` (CLI) | 7.10 | Migrations (`prisma/migrations/`, une par évolution du schéma) et génération du client (`npm run db:migrate`), seed du référentiel et des règles (`npm run db:seed`, `prisma/seed.ts`). Configuration : `prisma.config.ts`. |
+| `@prisma/client` | 7.10 | Client typé généré depuis `prisma/schema.prisma` (traduction directe du MLD, noms du MPD conservés par `@map`) dans `src/generated/prisma` (non versionné : généré par `npm run db:migrate`, à relancer après chaque `git pull`). |
 | `@prisma/adapter-pg` | 7.10 | Pilote : Prisma passe par `pg` (pool de connexions réglé dans `src/prisma/prisma.service.ts`). |
 | `pg` | 8.23 | Pilote PostgreSQL : utilisé par l'adaptateur Prisma, par le seed et par la préparation de la base de recette (`test/global-setup.ts`). |
 
@@ -88,7 +88,7 @@ Application séparée dans `interface-admin/`, avec son propre `package.json`. `
 | Outil | Version | Utilité dans le projet |
 |---|---|---|
 | `oxlint` + `oxlint-tsgolint` | 1.95 / 7.0 | Analyse statique avec les types (`npm run lint`) ; interdit notamment les promesses non attendues (`.oxlintrc.json`). |
-| `prettier` | 3.10 | Mise en forme (`npm run format`). |
+| `prettier` | 3.10 | Installé mais sans commande : le code est mis en forme à la main (Prettier réécrirait une centaine de fichiers). |
 | `@types/node`, `@types/express`, `@types/pg`, `@types/supertest` | — | Types TypeScript des bibliothèques JavaScript. |
 | `dotenv` | 18.0 | Charge `.env` pour la CLI Prisma (`prisma.config.ts`). |
 | `@nestjs/cli`, `@nestjs/schematics` | 12.0 | Compilation et lancement (`nest build` ; `npm run dev` = `nest start --watch` ; `npm run dev:full` lance l'API et l'interface ensemble). |

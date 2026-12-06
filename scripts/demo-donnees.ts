@@ -11,7 +11,7 @@
  * Le délai minimal entre deux opérations d'un même numéro (R_DELAI_NUMERO, 10 s) impose des pauses :
  * le script dure environ 45 s.
  *
- * Prérequis : API démarrée en local (`npm run dev` ou `npm run start:prod`) sur la base `aml`, seed appliqué.
+ * Prérequis : API démarrée en local (`npm run dev` ou `npm start`) sur la base `aml`, seed appliqué.
  * Variables : API_KEYS (première clé), AML_API_URL (défaut http://localhost:$PORT, sinon 3000), lues dans `.env`.
  */
 import { existsSync } from 'node:fs';
@@ -97,7 +97,7 @@ export async function rejouerDemo(o: OptionsDemo): Promise<BilanDemo> {
     if (r.verdict !== attendu) {
       throw new Error(`${ref} : verdict ${r.verdict} au lieu de ${attendu} (seed absent ou modifié ?) ${JSON.stringify(r)}`);
     }
-    journal(`  ${ref} ${service} ${champs.montant} F : ${r.verdict}, score ${r.score}${r.signalee ? ', signalée' : ''}`);
+    journal(`  ${ref} ${service} ${String(champs.montant)} F : ${r.verdict}, score ${r.score}${r.signalee ? ', signalée' : ''}`);
     return r;
   }
 

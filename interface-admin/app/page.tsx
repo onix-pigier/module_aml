@@ -139,12 +139,18 @@ function Identification({
   onConnecte: (s: { ids: Identifiants; pays: Pays[] }) => void;
 }) {
   const [utilisateur, setUtilisateur] = useState('');
+  const [cleVisible, setCleVisible] = useState(false);
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
 
   async function connecter(e: FormEvent) {
     e.preventDefault();
+    // Champs vides : refusés par le navigateur (required). Un nom fait d'espaces passe cette vérification.
     const ids = { cle, utilisateur: utilisateur.trim() };
+    if (ids.utilisateur.length === 0) {
+      setErreur("Nom de l'utilisateur obligatoire.");
+      return;
+    }
     setEnCours(true);
     setErreur(null);
     try {
@@ -157,17 +163,42 @@ function Identification({
 
   return (
     <div className="mx-auto max-w-md">
-      <h1 className="mb-2 text-2xl font-bold">Exploitation du module AML</h1>
-      <p className="mb-6 text-sm text-slate-600">Cumuls et réinitialisation, alertes, transactions signalées et liste noire.</p>
-      <Carte titre="Identification" sousTitre="Clé d'API et nom de l'utilisateur, envoyés avec chaque appel.">
+      <h1 className="text-2xl font-bold">Identification</h1>
+      <p className="mb-6 mt-1 text-sm text-slate-600">Clé d'API et nom de l'utilisateur, envoyés avec chaque appel.</p>
+      <Carte>
         <form onSubmit={connecter} className="space-y-4" autoComplete="off">
-          <Champ libelle="Clé d'API">
-            <input type="password" required spellCheck={false} value={cle} onChange={(e) => setCle(e.target.value)} className={classeSaisie} />
-          </Champ>
-          <Champ libelle="Nom de l'utilisateur" aide={`Enregistré comme auteur des réinitialisations et des levées (${NOM_MAX} caractères au plus).`}>
+          {/* Hors de Champ (label englobant) : le texte du bouton Afficher entrerait dans le nom accessible du champ. */}
+          <div>
+            <label htmlFor="cle-api" className="mb-1.5 block text-sm font-semibold text-encre">
+              Clé d'API
+            </label>
+            <div className="relative">
+              <input
+                id="cle-api"
+                type={cleVisible ? 'text' : 'password'}
+                required
+                autoFocus={!cle}
+                spellCheck={false}
+                value={cle}
+                onChange={(e) => setCle(e.target.value)}
+                className={`${classeSaisie} pr-24`}
+              />
+              <button
+                type="button"
+                aria-controls="cle-api"
+                aria-label={cleVisible ? 'Masquer la clé' : 'Afficher la clé'}
+                onClick={() => setCleVisible((v) => !v)}
+                className="absolute inset-y-1.5 right-1.5 rounded-lg px-3 text-xs font-semibold text-marque-700 transition hover:bg-marque-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marque-300"
+              >
+                {cleVisible ? 'Masquer' : 'Afficher'}
+              </button>
+            </div>
+          </div>
+          <Champ libelle="Nom de l'utilisateur" aide={`Tracé comme auteur des actions (${NOM_MAX} caractères au plus).`}>
             <input
               type="text"
               required
+              autoFocus={Boolean(cle)}
               maxLength={NOM_MAX}
               spellCheck={false}
               value={utilisateur}
@@ -175,7 +206,7 @@ function Identification({
               className={classeSaisie}
             />
           </Champ>
-          <Bouton type="submit" className="w-full" chargement={enCours} disabled={utilisateur.trim().length === 0}>
+          <Bouton type="submit" className="w-full" chargement={enCours}>
             Se connecter
           </Bouton>
           {erreur && <Message genre="erreur">{erreur}</Message>}
