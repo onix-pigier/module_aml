@@ -30,6 +30,8 @@ export const UtilisateurExploitation = () =>
     name: 'x-utilisateur',
     required: true,
     description: "Nom de l'utilisateur (Exploitation ; absent = 400), enregistré comme auteur",
+    // Prérempli par Swagger, Postman et Insomnia : sans exemple, l'auteur enregistré devenait « string ».
+    example: 'awa.kone',
   });
 
 /**
