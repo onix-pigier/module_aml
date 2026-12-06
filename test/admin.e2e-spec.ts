@@ -66,6 +66,8 @@ describe('Interface /admin (e2e)', () => {
     expect(new Set(routes)).toEqual(
       new Set([
         '/aml/v1/pays',
+        '/aml/v1/services',
+        '/aml/v1/partenaires',
         '/aml/v1/accumulations/cumuls',
         '/aml/v1/accumulations/reinitialisation',
         '/aml/v1/alertes',
@@ -81,6 +83,10 @@ describe('Interface /admin (e2e)', () => {
     const exploitation = (req: request.Test) => req.set('x-api-key', CLE_API_TEST).set('x-utilisateur', 'recette-admin');
     await request(http).get('/aml/v1/pays').expect(401);
     await request(http).get('/aml/v1/pays').set('x-api-key', CLE_API_TEST).expect(200);
+    for (const route of ['/aml/v1/services', '/aml/v1/partenaires']) {
+      await request(http).get(route).expect(401);
+      await request(http).get(route).set('x-api-key', CLE_API_TEST).expect(200);
+    }
     await exploitation(request(http).get('/aml/v1/accumulations/cumuls?paysCode=CI&typeCible=AGENCE&valeurCible=AG_TOTAL_01')).expect(200);
     // Aperçu sans motif : la route existe et refuse (422), rien n'est écrit.
     await exploitation(request(http).post('/aml/v1/accumulations/reinitialisation'))
