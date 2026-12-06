@@ -7,6 +7,6 @@ export const filtreAlertesSchema = z.object({
 export type FiltreAlertes = z.infer<typeof filtreAlertesSchema>;
 
 export const filtreSignaleesSchema = z.object({
-  paysCode: z.string().regex(/^[A-Z]{2}$/).optional(),
+  paysCode: z.string().min(1).max(30).optional(), // existence et statut vérifiés par le service (422)
 });
 export type FiltreSignalees = z.infer<typeof filtreSignaleesSchema>;

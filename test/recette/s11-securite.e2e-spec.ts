@@ -52,6 +52,8 @@ describe('Scénario 11 — Sécurité (sans clé, nature incohérente)', () => {
       ['partenaire inconnu', { partenaireCode: 'PART_INCONNU' }],
       ['service inconnu', { serviceCode: 'SERVICE_INCONNU', natureOperation: 'CASHOUT' }],
       ['pays inconnu', { paysCode: 'ZZ' }],
+      ['réseau de la plateforme non traduit en code ISO du pays', { paysCode: 'CITCH' }],
+      ['service inconnu au code de 30 caractères (code_Serv)', { serviceCode: 'GU2_CI_PAIEMENT_MARCHAND_00001', natureOperation: 'CASHOUT' }],
       ['numéro de téléphone invalide', { numeroOrigine: '12345' }],
     ])('422 : %s', async (_cas, champs) => {
       await plateforme(r.app).post('/aml/v1/evaluations', valide(champs)).expect(422);

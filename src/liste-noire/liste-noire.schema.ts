@@ -11,7 +11,7 @@ export const inscriptionSchema = z.discriminatedUnion('typeCible', [
   z.object({
     typeCible: z.literal('TELEPHONE'),
     telephone: z.string().trim().min(1).max(20),
-    paysCode: z.string().regex(/^[A-Z]{2}$/).optional(), // pour lire un numéro national
+    paysCode: z.string().min(1).max(30).optional(), // pour lire un numéro national ; existence et statut vérifiés par le service (422)
     ...commun,
   }),
   z.object({ typeCible: z.literal('AGENCE'), agenceCode: z.string().trim().min(1).max(15), ...commun }),

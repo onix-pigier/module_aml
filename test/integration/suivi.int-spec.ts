@@ -48,6 +48,7 @@ describe('Suivi : alertes, transactions signalées, série', () => {
     expect(toutes.body.map((t: { reference: string }) => t.reference)).toEqual([signaleeGN.body.reference, signaleeCI.body.reference]);
     const gn = await alice().get('/aml/v1/transactions-signalees?paysCode=GN').expect(200);
     expect(gn.body).toEqual([expect.objectContaining({ reference: signaleeGN.body.reference, pays: 'GN', montant: 4_500_000, score: 90 })]);
+    await alice().get('/aml/v1/transactions-signalees?paysCode=CITCH').expect(422); // pays inconnu : réseau non traduit
   });
 
   it('série : les transactions bloquées ne comptent pas (seules les réservations en cours comptent)', async () => {

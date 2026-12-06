@@ -7,7 +7,7 @@ import { z } from 'zod';
  */
 export const reinitialisationSchema = z.object({
   portee: z.object({
-    paysCode: z.string().regex(/^[A-Z]{2}$/),
+    paysCode: z.string().min(1).max(30), // existence et statut vérifiés par le service (422)
     typeCible: z.enum(['TELEPHONE', 'AGENCE', 'PARTENAIRE']),
     valeurCible: z.string().trim().min(1).max(30),
     periode: z.enum(['HEURE', 'JOUR', 'SEMAINE', 'MOIS']).optional(),

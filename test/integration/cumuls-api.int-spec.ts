@@ -107,6 +107,7 @@ describe('API de cumuls (module 3)', () => {
     ['typeCible inconnu', () => conformite(r.app, 'u').get(url(num.national, 'CLIENT')), 400],
     ['valeurCible absente', () => conformite(r.app, 'u').get('/aml/v1/accumulations/cumuls?paysCode=CI&typeCible=TELEPHONE'), 400],
     ['pays inconnu', () => conformite(r.app, 'u').get(url(num.national, 'TELEPHONE', 'ZZ')), 422],
+    ['réseau non traduit en pays', () => conformite(r.app, 'u').get(url(num.national, 'TELEPHONE', 'CITCH')), 422],
     ['numéro invalide', () => conformite(r.app, 'u').get(url('12345')), 422],
     ['agence inconnue', () => conformite(r.app, 'u').get(url('AG_INCONNUE', 'AGENCE')), 422],
   ])('%s → %i', async (_cas, appel, code) => {

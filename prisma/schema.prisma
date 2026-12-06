@@ -137,7 +137,7 @@ enum ResultatEvaluation {
 // -----------------------------------------------------------------------------
 
 model Pays {
-  code    String @id @map("code_Pays") @db.Char(2)
+  code    String @id @map("code_Pays") @db.VarChar(8)
   libelle String @map("lib_Pays") @db.VarChar(50)
   devise  String @map("dev_Pays") @db.Char(3)
   statut  Statut @default(ACTIF) @map("stat_Pays")
@@ -154,7 +154,7 @@ model Pays {
 // -----------------------------------------------------------------------------
 
 model Service {
-  code    String      @id @map("code_Serv") @db.VarChar(15)
+  code    String      @id @map("code_Serv") @db.VarChar(30)
   libelle String      @map("lib_Serv") @db.VarChar(50)
   type    TypeService @map("type_Serv")
   regime  String      @map("regime_Serv") @db.VarChar(50)
@@ -219,9 +219,9 @@ model Transaction {
   statutOperationnel StatutOperationnel @default(EN_ATTENTE) @map("statOp_Trans")
   verdict            Verdict            @map("verdict_Trans")
   score              Int                @default(0) @map("score_Trans") // sans borne haute (annexe 2 : 150)
-  serviceCode        String             @map("code_Serv") @db.VarChar(15)
+  serviceCode        String             @map("code_Serv") @db.VarChar(30)
   partenaireCode     String?            @map("code_Part") @db.VarChar(15)
-  paysCode           String             @map("code_Pays") @db.Char(2)
+  paysCode           String             @map("code_Pays") @db.VarChar(8)
 
   // AJOUT — idempotence (AGENTS.md §9) : même clé + même empreinte = même réponse ; sinon 409
   cleIdempotence String   @unique @map("cleIdem_Trans") @db.VarChar(64)
@@ -279,7 +279,7 @@ model RegleAml {
   facteurProfil    Int?             @map("facteur_Reg") // pourcentage entier du montant moyen (300 = ×3)
   fenetreJours     Int?             @map("fenetre_Reg") // fenêtre glissante du profil, en jours
   historiqueMin    Int?             @map("histMin_Reg") // transactions réussies minimales, sinon NON_APPLICABLE
-  paysCode         String           @map("code_Pays") @db.Char(2)
+  paysCode         String           @map("code_Pays") @db.VarChar(8)
 
   pays      Pays        @relation(fields: [paysCode], references: [code])
   concerner Concerner[]
@@ -314,7 +314,7 @@ model Accumulation {
   dateReinit     DateTime? @map("dateReinit_Acc") @db.Timestamptz(3)
   auteurReinit   String?   @map("auteurReinit_Acc") @db.VarChar(50)
   motifReinit    String?   @map("motifReinit_Acc") @db.VarChar(255)
-  paysCode       String    @map("code_Pays") @db.Char(2)
+  paysCode       String    @map("code_Pays") @db.VarChar(8)
 
   pays      Pays        @relation(fields: [paysCode], references: [code])
   alimenter Alimenter[]
@@ -441,7 +441,7 @@ model Evaluer {
 /// CONCERNER (#code_Reg, #code_Serv)
 model Concerner {
   regleCode   String @map("code_Reg") @db.VarChar(30)
-  serviceCode String @map("code_Serv") @db.VarChar(15)
+  serviceCode String @map("code_Serv") @db.VarChar(30)
 
   regle   RegleAml @relation(fields: [regleCode], references: [code], onDelete: Cascade)
   service Service  @relation(fields: [serviceCode], references: [code])

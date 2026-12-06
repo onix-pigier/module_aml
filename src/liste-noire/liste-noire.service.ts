@@ -124,6 +124,10 @@ export class ListeNoireService {
         if (!demande.telephone.startsWith('+') && demande.paysCode === undefined) {
           throw new UnprocessableEntityException('Numéro national : paysCode obligatoire (ou numéro au format +…)');
         }
+        if (demande.paysCode !== undefined) {
+          const pays = await this.prisma.pays.findUnique({ where: { code: demande.paysCode } });
+          if (!pays || pays.statut !== 'ACTIF') throw new UnprocessableEntityException('Pays inconnu ou inactif');
+        }
         const telephone = normaliserTelephone(demande.telephone, demande.paysCode ?? 'CI');
         if (!telephone || telephone.length > LONGUEUR_TELEPHONE) throw new UnprocessableEntityException('Numéro de téléphone invalide');
         return { donnees: { telephone }, cible: { typeCible: 'TELEPHONE', telephone } };

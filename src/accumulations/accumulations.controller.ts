@@ -44,8 +44,8 @@ export class AccumulationsController {
     @Query('typeCible') typeCible: unknown,
     @Query('valeurCible') valeurCible: unknown,
   ): Promise<CumulsCible> {
-    if (typeof paysCode !== 'string' || !/^[A-Z]{2}$/.test(paysCode)) {
-      throw new BadRequestException('paysCode : code pays ISO à 2 lettres obligatoire');
+    if (typeof paysCode !== 'string' || paysCode.length === 0 || paysCode.length > 30) {
+      throw new BadRequestException('paysCode obligatoire (code ISO du pays)');
     }
     if (typeof typeCible !== 'string' || !TYPES_CIBLE.includes(typeCible as TypeCible)) {
       throw new BadRequestException(`typeCible : ${TYPES_CIBLE.join(', ')}`);

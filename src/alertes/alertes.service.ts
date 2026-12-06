@@ -62,6 +62,10 @@ export class AlertesService {
    * Le drapeau est lu dans la réponse figée (reponse_Trans) : pas de colonne ajoutée au MLD.
    */
   async signalees(filtre: FiltreSignalees): Promise<TransactionSignalee[]> {
+    if (filtre.paysCode !== undefined) {
+      const pays = await this.prisma.pays.findUnique({ where: { code: filtre.paysCode } });
+      if (!pays || pays.statut !== 'ACTIF') throw new UnprocessableEntityException('Pays inconnu ou inactif');
+    }
     const lignes = await this.prisma.$queryRaw<
       { reference: string; dateEvaluation: Date; pays: string; service: string; montant: bigint; score: number; statutOperationnel: StatutOperationnel }[]
     >`
