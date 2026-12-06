@@ -10,7 +10,7 @@ SELECT count(*)::int AS nb, COALESCE(sum(t."mont_Trans"), 0)::bigint AS somme
 FROM "transaction" t JOIN service s ON s."code_Serv" = t."code_Serv"
 WHERE (t."numOrig_Trans" = '+2250790000042' OR t."numDest_Trans" = '+2250790000042')
   AND t."dateEval_Trans" >= now() - interval '30 days' AND t."dateEval_Trans" < now()
-  AND t."code_Pays" = 'CI-TOUCH' AND t."statOp_Trans" = 'REUSSIE'
+  AND t."code_Pays" = 'CI' AND t."statOp_Trans" = 'REUSSIE'
   AND ('PAYIN'::text = 'TOUS' OR s."type_Serv"::text = 'PAYIN');
 
 \echo '--- À froid : un appel sur chacun des 99 autres numéros (durées en ms)'
@@ -27,7 +27,7 @@ BEGIN
     FROM "transaction" t JOIN service s ON s."code_Serv" = t."code_Serv"
     WHERE (t."numOrig_Trans" = tel OR t."numDest_Trans" = tel)
       AND t."dateEval_Trans" >= now() - interval '30 days' AND t."dateEval_Trans" < now()
-      AND t."code_Pays" = 'CI-TOUCH' AND t."statOp_Trans" = 'REUSSIE'
+      AND t."code_Pays" = 'CI' AND t."statOp_Trans" = 'REUSSIE'
       AND ('PAYIN'::text = 'TOUS' OR s."type_Serv"::text = 'PAYIN');
     INSERT INTO durees_froid VALUES (extract(epoch FROM clock_timestamp() - t0) * 1000);
   END LOOP;

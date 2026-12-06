@@ -112,7 +112,7 @@ describe('Scénario 18 — Règle APRÈS (ALERTER) sur le cumul confirmé', () =
   });
 
   it('après une réinitialisation du jour, une nouvelle réussite est mesurée à partir de 0', async () => {
-    const portee = { paysCode: 'CI-TOUCH', typeCible: 'TELEPHONE', valeurCible: num.national, periode: 'JOUR' };
+    const portee = { paysCode: 'CI', typeCible: 'TELEPHONE', valeurCible: num.national, periode: 'JOUR' };
     await conformite(r.app, 'resp.surveillance')
       .post('/aml/v1/accumulations/reinitialisation', { portee, motif: 'Erreur avérée : démonstration du scénario 18', confirmer: true })
       .expect(200);

@@ -1,6 +1,5 @@
 import { Injectable, UnprocessableEntityException } from '@nestjs/common';
 import type { ConsequenceAlerte, StatutOperationnel, StatutTraitement } from '../generated/prisma/enums.js';
-import { verifierCodePays } from '../common/pays.js';
 import { versNombre } from '../common/taux.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { FiltreAlertes, FiltreSignalees } from './alertes.schema.js';
@@ -63,7 +62,10 @@ export class AlertesService {
    * Le drapeau est lu dans la réponse figée (reponse_Trans) : pas de colonne ajoutée au MLD.
    */
   async signalees(filtre: FiltreSignalees): Promise<TransactionSignalee[]> {
-    if (filtre.paysCode !== undefined) verifierCodePays(filtre.paysCode);
+    if (filtre.paysCode !== undefined) {
+      const pays = await this.prisma.pays.findUnique({ where: { code: filtre.paysCode } });
+      if (!pays || pays.statut !== 'ACTIF') throw new UnprocessableEntityException('Pays inconnu ou inactif');
+    }
     const lignes = await this.prisma.$queryRaw<
       { reference: string; dateEvaluation: Date; pays: string; service: string; montant: bigint; score: number; statutOperationnel: StatutOperationnel }[]
     >`

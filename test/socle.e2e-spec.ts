@@ -35,8 +35,8 @@ describe('Socle : clé d’API et référentiel pays (e2e)', () => {
       .set('x-api-key', CLE_API_TEST)
       .expect(200);
     expect(res.body).toEqual([
-      { code: 'CI-TOUCH', libelle: "Côte d'Ivoire", devise: 'XOF' },
-      { code: 'GN-TOUCH', libelle: 'Guinée', devise: 'GNF' },
+      { code: 'CI', libelle: "Côte d'Ivoire", devise: 'XOF' },
+      { code: 'GN', libelle: 'Guinée', devise: 'GNF' },
     ]);
   });
 });

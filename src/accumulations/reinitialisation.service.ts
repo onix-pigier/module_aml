@@ -1,6 +1,5 @@
 import { Injectable, UnprocessableEntityException } from '@nestjs/common';
 import { Horloge } from '../common/horloge.js';
-import { verifierCodePays } from '../common/pays.js';
 import { versNombre } from '../common/taux.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AccumulationsService } from './accumulations.service.js';
@@ -38,7 +37,6 @@ export class ReinitialisationService {
     const motifNet = motif?.trim() ?? '';
     if (motifNet.length === 0) throw new UnprocessableEntityException('Motif obligatoire : la réinitialisation lève un plafond');
 
-    verifierCodePays(portee.paysCode);
     const pays = await this.prisma.pays.findUnique({ where: { code: portee.paysCode } });
     if (!pays || pays.statut !== 'ACTIF') throw new UnprocessableEntityException('Pays inconnu ou inactif');
     const valeurCible = await this.cumuls.normaliserCible(portee.paysCode, portee.typeCible, portee.valeurCible);

@@ -42,7 +42,7 @@ export default function () {
     reference: ref,
     cleIdempotence: ref,
     serviceCode,
-    paysCode: 'CI-TOUCH',
+    paysCode: 'CI',
     natureOperation: 'CASHOUT',
     montant: 1_000 + Math.floor(Math.random() * 99) * 1_000,
     dateHeure: new Date().toISOString(),

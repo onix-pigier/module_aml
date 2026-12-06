@@ -88,7 +88,7 @@ export async function rejouerDemo(o: OptionsDemo): Promise<BilanDemo> {
     const corps = {
       reference: ref,
       cleIdempotence: ref,
-      paysCode: 'CI-TOUCH',
+      paysCode: 'CI',
       natureOperation: service.endsWith('CASHIN') ? 'CASHIN' : 'CASHOUT',
       dateHeure: new Date().toISOString(),
       ...champs,

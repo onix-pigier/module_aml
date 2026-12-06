@@ -27,7 +27,7 @@ export default function () {
     reference: ref,
     cleIdempotence: ref,
     serviceCode: 'MTN_CASHOUT',
-    paysCode: 'CI-TOUCH',
+    paysCode: 'CI',
     natureOperation: 'CASHOUT',
     montant: 5_000 + Math.floor(Math.random() * 200) * 1_000,
     dateHeure: new Date().toISOString(),

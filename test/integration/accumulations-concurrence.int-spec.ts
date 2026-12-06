@@ -26,7 +26,7 @@ describe('Accumulations — concurrence (PostgreSQL réel)', () => {
   function retrait(numero: string, montant: bigint, cibles: CibleCompteur[] = [{ typeCible: 'TELEPHONE', valeurCible: numero }, AGENCE]) {
     const reference = `INT-${++sequence}`;
     return r.prisma.enTransaction(async (tx) => {
-      const compteurs = await svc.verrouiller(tx, clesCompteurs('CI-TOUCH', 'PAYIN', cibles, DEBUT_RECETTE));
+      const compteurs = await svc.verrouiller(tx, clesCompteurs('CI', 'PAYIN', cibles, DEBUT_RECETTE));
       const agence = compteurs.find((c) => c.typeCible === 'AGENCE' && c.perimetre === 'PAYIN' && c.periode === 'HEURE')!;
       const autorisee = agence.nbTransactions + 1 <= PLAFOND;
       await creerTransaction(tx, reference, {
@@ -81,7 +81,7 @@ describe('Accumulations — concurrence (PostgreSQL réel)', () => {
       Array.from({ length: 40 }, (_, i) =>
         r.prisma.enTransaction(async (tx) => {
           const ref = `CROISE-${++sequence}`;
-          const compteurs = await svc.verrouiller(tx, clesCompteurs('CI-TOUCH', 'PAYIN', ordres[i % ordres.length], DEBUT_RECETTE));
+          const compteurs = await svc.verrouiller(tx, clesCompteurs('CI', 'PAYIN', ordres[i % ordres.length], DEBUT_RECETTE));
           await creerTransaction(tx, ref, { montant: 1_000n, numeroOrigine: a, numeroDestination: b, dateEvaluation: DEBUT_RECETTE });
           await svc.reserver(tx, ref, compteurs, 1_000n, 'PAYIN');
         }),
@@ -104,7 +104,7 @@ describe('Accumulations — concurrence (PostgreSQL réel)', () => {
     const telB: CibleCompteur = { typeCible: 'TELEPHONE', valeurCible: b };
     const reserver = (ref: string, cibles: CibleCompteur[]) =>
       r.prisma.enTransaction(async (tx) => {
-        const compteurs = await svc.verrouiller(tx, clesCompteurs('CI-TOUCH', 'PAYIN', cibles, DEBUT_RECETTE));
+        const compteurs = await svc.verrouiller(tx, clesCompteurs('CI', 'PAYIN', cibles, DEBUT_RECETTE));
         await creerTransaction(tx, ref, { montant: 1_000n, numeroOrigine: a, numeroDestination: b, dateEvaluation: DEBUT_RECETTE });
         await svc.reserver(tx, ref, compteurs, 1_000n, 'PAYIN');
       });
@@ -130,7 +130,7 @@ describe('Accumulations — concurrence (PostgreSQL réel)', () => {
       const numero = numeroCI().e164;
       const reference = `RES-${++sequence}`;
       await r.prisma.enTransaction(async (tx) => {
-        const compteurs = await svc.verrouiller(tx, clesCompteurs('CI-TOUCH', 'PAYIN', [{ typeCible: 'TELEPHONE', valeurCible: numero }], DEBUT_RECETTE));
+        const compteurs = await svc.verrouiller(tx, clesCompteurs('CI', 'PAYIN', [{ typeCible: 'TELEPHONE', valeurCible: numero }], DEBUT_RECETTE));
         await creerTransaction(tx, reference, { montant, numeroOrigine: numero, dateEvaluation });
         await svc.reserver(tx, reference, compteurs, montant, 'PAYIN');
       });
@@ -253,7 +253,7 @@ describe('Accumulations — concurrence (PostgreSQL réel)', () => {
       const resa = async (numero: string, montant: bigint, verdict: 'AUTORISEE' | 'BLOQUEE' = 'AUTORISEE') => {
         const reference = `SER-${++sequence}`;
         await r.prisma.enTransaction(async (tx) => {
-          const compteurs = await svc.verrouiller(tx, clesCompteurs('CI-TOUCH', 'PAYIN', [{ typeCible: 'TELEPHONE', valeurCible: numero }, AGENCE], DEBUT_RECETTE));
+          const compteurs = await svc.verrouiller(tx, clesCompteurs('CI', 'PAYIN', [{ typeCible: 'TELEPHONE', valeurCible: numero }, AGENCE], DEBUT_RECETTE));
           await creerTransaction(tx, reference, { montant, numeroOrigine: numero, verdict, dateEvaluation: DEBUT_RECETTE });
           if (verdict === 'AUTORISEE') await svc.reserver(tx, reference, compteurs, montant, 'PAYIN');
         });
@@ -266,7 +266,7 @@ describe('Accumulations — concurrence (PostgreSQL réel)', () => {
       await r.prisma.enTransaction((tx) => svc.liberer(tx, aLiberer));
 
       const serie = await r.prisma.enTransaction(async (tx) => {
-        const [c] = await svc.verrouiller(tx, [{ paysCode: 'CI-TOUCH', typeCible: 'AGENCE', valeurCible: 'AG_TOTAL_03', perimetre: 'PAYIN', periode: 'HEURE', tranche: '2026113010' }]);
+        const [c] = await svc.verrouiller(tx, [{ paysCode: 'CI', typeCible: 'AGENCE', valeurCible: 'AG_TOTAL_03', perimetre: 'PAYIN', periode: 'HEURE', tranche: '2026113010' }]);
         return { dix: await svc.serie(tx, c.numero, 10_000n), vingt: await svc.serie(tx, c.numero, 20_000n), trente: await svc.serie(tx, c.numero, 30_000n) };
       });
       expect(serie).toEqual({ dix: 1, vingt: 1, trente: 0 });
@@ -279,19 +279,19 @@ describe('Accumulations — concurrence (PostgreSQL réel)', () => {
       const resa = async (reference: string, date: Date, champs: { numeroOrigine?: string; numeroDestination?: string }, verdict: 'AUTORISEE' | 'BLOQUEE' = 'AUTORISEE') =>
         r.prisma.enTransaction(async (tx) => {
           const cibles = [champs.numeroOrigine, champs.numeroDestination].filter((n): n is string => !!n).map((v) => ({ typeCible: 'TELEPHONE' as const, valeurCible: v }));
-          const compteurs = await svc.verrouiller(tx, clesCompteurs('CI-TOUCH', 'PAYIN', cibles, date));
+          const compteurs = await svc.verrouiller(tx, clesCompteurs('CI', 'PAYIN', cibles, date));
           await creerTransaction(tx, reference, { montant: 1_000n, ...champs, verdict, dateEvaluation: date });
           if (verdict === 'AUTORISEE') await svc.reserver(tx, reference, compteurs, 1_000n, 'PAYIN');
         });
 
-      expect(await r.prisma.enTransaction((tx) => svc.derniereOperation(tx, 'CI-TOUCH', numero))).toBeNull();
+      expect(await r.prisma.enTransaction((tx) => svc.derniereOperation(tx, 'CI', numero))).toBeNull();
       await resa('D-1', t(0), { numeroOrigine: numero });
       await resa('D-2', t(20), { numeroOrigine: autre, numeroDestination: numero }); // en destination
       await resa('D-3', t(40), { numeroOrigine: numero }, 'BLOQUEE'); // bloquée : ignorée
       await resa('D-4', t(60), { numeroOrigine: numero });
       await r.prisma.enTransaction((tx) => svc.liberer(tx, 'D-4')); // libérée : ignorée
 
-      expect(await r.prisma.enTransaction((tx) => svc.derniereOperation(tx, 'CI-TOUCH', numero))).toEqual(t(20));
+      expect(await r.prisma.enTransaction((tx) => svc.derniereOperation(tx, 'CI', numero))).toEqual(t(20));
     });
 
     it('délai : limité au pays, comme les compteurs qui le protègent', async () => {
@@ -303,10 +303,10 @@ describe('Accumulations — concurrence (PostgreSQL réel)', () => {
           await creerTransaction(tx, reference, { montant: 1_000n, numeroOrigine: numero, paysCode, dateEvaluation: date });
           await svc.reserver(tx, reference, compteurs, 1_000n, 'PAYIN');
         });
-      await resa('P-CI', 'CI-TOUCH', t(0));
-      await resa('P-GN', 'GN-TOUCH', t(30));
-      expect(await r.prisma.enTransaction((tx) => svc.derniereOperation(tx, 'CI-TOUCH', numero))).toEqual(t(0));
-      expect(await r.prisma.enTransaction((tx) => svc.derniereOperation(tx, 'GN-TOUCH', numero))).toEqual(t(30));
+      await resa('P-CI', 'CI', t(0));
+      await resa('P-GN', 'GN', t(30));
+      expect(await r.prisma.enTransaction((tx) => svc.derniereOperation(tx, 'CI', numero))).toEqual(t(0));
+      expect(await r.prisma.enTransaction((tx) => svc.derniereOperation(tx, 'GN', numero))).toEqual(t(30));
     });
   });
 });

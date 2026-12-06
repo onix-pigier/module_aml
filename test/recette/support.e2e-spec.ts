@@ -20,7 +20,7 @@ describe('Support de recette', () => {
 
   it('remet à zéro les données transactionnelles, conserve le référentiel et recale l’horloge', async () => {
     await r.prisma.accumulation.create({
-      data: { typeCible: 'TELEPHONE', valeurCible: '+2250700000000', perimetre: 'TOUS', periode: 'JOUR', tranche: '20261130', paysCode: 'CI-TOUCH' },
+      data: { typeCible: 'TELEPHONE', valeurCible: '+2250700000000', perimetre: 'TOUS', periode: 'JOUR', tranche: '20261130', paysCode: 'CI' },
     });
     r.horloge.avancer(3600);
     await remettreAZero(r);
@@ -32,9 +32,9 @@ describe('Support de recette', () => {
   it('les numéros générés sont valides et déjà au format E.164 attendu', () => {
     for (let i = 0; i < 30; i++) {
       const ci = numeroCI();
-      expect(normaliserTelephone(ci.national, 'CI-TOUCH')).toBe(ci.e164);
+      expect(normaliserTelephone(ci.national, 'CI')).toBe(ci.e164);
       const gn = numeroGN();
-      expect(normaliserTelephone(gn.national, 'GN-TOUCH')).toBe(gn.e164);
+      expect(normaliserTelephone(gn.national, 'GN')).toBe(gn.e164);
     }
   });
 

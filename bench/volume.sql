@@ -32,7 +32,7 @@ BEGIN
       (CASE WHEN i % 33 = 0 THEN 'EN_ATTENTE' WHEN i % 100 < 90 THEN 'REUSSIE' WHEN i % 100 < 95 THEN 'ECHOUEE'
             WHEN i % 100 < 98 THEN 'ANNULEE' ELSE 'EN_ATTENTE' END)::"StatutOperationnel",
       (CASE WHEN i % 33 = 0 THEN 'BLOQUEE' ELSE 'AUTORISEE' END)::"Verdict", 10, s.code,
-      CASE WHEN i % 20 = 0 THEN 'GN-TOUCH' ELSE 'CI-TOUCH' END, 'VOL-' || i, repeat('0', 64), d.t, current_setting('bench.reponse')::json
+      CASE WHEN i % 20 = 0 THEN 'GN' ELSE 'CI' END, 'VOL-' || i, repeat('0', 64), d.t, current_setting('bench.reponse')::json
     FROM generate_series(lot * 970000 + 1, (lot + 1) * 970000) AS i
     JOIN services s ON s.n = i % 5
     CROSS JOIN LATERAL (SELECT now() - ((i::bigint * 7919) % (5 * 365 * 86400)) * interval '1 second' AS t) d;
@@ -48,7 +48,7 @@ SELECT 'ACT-' || j, s.nature::"NatureOperation", 5000 + (j * 13 % 60) * 1000, d.
   CASE WHEN s.nature = 'CASHIN' THEN NULL ELSE num END,
   CASE WHEN s.nature = 'CASHIN' THEN num END,
   (CASE WHEN (j / 1000) % 10 < 9 THEN 'REUSSIE' ELSE 'ECHOUEE' END)::"StatutOperationnel", 'AUTORISEE', 10, s.code,
-  'CI-TOUCH', 'ACT-' || j, repeat('0', 64), d.t, current_setting('bench.reponse')::json
+  'CI', 'ACT-' || j, repeat('0', 64), d.t, current_setting('bench.reponse')::json
 FROM generate_series(1, 300000) AS j
 -- j = numéro + 100 × rang : le type et le statut dépendent du rang, pas du numéro (historique mélangé).
 JOIN services s ON s.n = CASE WHEN (j / 100) % 10 < 8 THEN 0 WHEN (j / 100) % 10 = 8 THEN 2 ELSE 3 END

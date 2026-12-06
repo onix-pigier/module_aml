@@ -23,8 +23,8 @@ PREPARE profil(text, timestamptz, timestamptz, text, text) AS
     AND ($5::text = 'TOUS' OR s."type_Serv"::text = $5::text);
 
 \echo '--- Plan à chaud (numéro très actif)'
-EXECUTE profil('+2250790000007', now() - interval '30 days', now(), 'CI-TOUCH', 'PAYIN');
-EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) EXECUTE profil('+2250790000007', now() - interval '30 days', now(), 'CI-TOUCH', 'PAYIN');
+EXECUTE profil('+2250790000007', now() - interval '30 days', now(), 'CI', 'PAYIN');
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) EXECUTE profil('+2250790000007', now() - interval '30 days', now(), 'CI', 'PAYIN');
 
 \echo '--- 1 000 appels sur les 100 numéros très actifs (durées en ms)'
 CREATE TEMP TABLE durees (ms float8);
@@ -39,7 +39,7 @@ BEGIN
     FROM "transaction" t JOIN service s ON s."code_Serv" = t."code_Serv"
     WHERE (t."numOrig_Trans" = tel OR t."numDest_Trans" = tel)
       AND t."dateEval_Trans" >= now() - interval '30 days' AND t."dateEval_Trans" < now()
-      AND t."code_Pays" = 'CI-TOUCH' AND t."statOp_Trans" = 'REUSSIE'
+      AND t."code_Pays" = 'CI' AND t."statOp_Trans" = 'REUSSIE'
       AND ('PAYIN'::text = 'TOUS' OR s."type_Serv"::text = 'PAYIN');
     INSERT INTO durees VALUES (extract(epoch FROM clock_timestamp() - t0) * 1000);
   END LOOP;

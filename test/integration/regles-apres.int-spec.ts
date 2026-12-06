@@ -178,7 +178,7 @@ describe('Règles APRÈS : tout ou rien, concurrence, compteur absent', () => {
       await r.prisma.regleAml.create({
         data: {
           code: REGLE_AVANT, famille: 'INTERNE', intitule: 'Retrait de test au-delà de 10 000 F', perimetre: 'PAYIN', moment: 'AVANT',
-          montantMax: 10_000n, cible: 'TELEPHONE', consequence: 'ALERTER', statut: 'ACTIF', paysCode: 'CI-TOUCH',
+          montantMax: 10_000n, cible: 'TELEPHONE', consequence: 'ALERTER', statut: 'ACTIF', paysCode: 'CI',
           concerner: { create: [{ serviceCode: 'MTN_CASHOUT' }] },
           viser: { create: [{ agenceCode: 'AG_TOTAL_05' }] },
         },
@@ -217,7 +217,7 @@ describe('Règles APRÈS : tout ou rien, concurrence, compteur absent', () => {
       await r.prisma.regleAml.create({
         data: {
           code: REGLE, famille: 'INTERNE', intitule: 'Cumul confirmé d’un partenaire (test)', perimetre: 'TOUS', moment: 'APRES', periode: 'JOUR',
-          cumulMax: 1n, cible: 'PARTENAIRE', consequence: 'ALERTER', statut: 'ACTIF', paysCode: 'CI-TOUCH',
+          cumulMax: 1n, cible: 'PARTENAIRE', consequence: 'ALERTER', statut: 'ACTIF', paysCode: 'CI',
           concerner: { create: [{ serviceCode: 'MTN_CASHOUT' }] },
         },
       });

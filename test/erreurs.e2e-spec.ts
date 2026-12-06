@@ -58,7 +58,7 @@ describe('Erreurs inattendues : réponse et journal (e2e)', () => {
         reference: 'ERR-503',
         cleIdempotence: 'ERR-503',
         serviceCode: 'MTN_CASHOUT',
-        paysCode: 'CI-TOUCH',
+        paysCode: 'CI',
         natureOperation: 'CASHOUT',
         montant: 1000,
         dateHeure: '2026-11-30T10:15:00Z',
@@ -77,7 +77,7 @@ describe('Erreurs inattendues : réponse et journal (e2e)', () => {
   it('le journal ne contient ni paramètres de requête, ni clé d’API, ni numéro de téléphone', async () => {
     vi.spyOn(app.get(CumulsService), 'consulter').mockRejectedValue(new Error('panne'));
     await request(app.getHttpServer())
-      .get('/aml/v1/accumulations/cumuls?paysCode=CI-TOUCH&typeCible=TELEPHONE&valeurCible=0505998877')
+      .get('/aml/v1/accumulations/cumuls?paysCode=CI&typeCible=TELEPHONE&valeurCible=0505998877')
       .set('x-api-key', CLE_API_TEST)
       .set('x-utilisateur', 'agent.alice')
       .expect(500);

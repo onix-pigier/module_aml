@@ -4,7 +4,7 @@ Le module est multi-pays sans modification du code : chaque pays a sa devise et 
 
 ## Ce qu'il faut créer
 
-1. **Le pays et sa devise** : code pays = code ISO à 2 lettres suivi de « -TOUCH » (8 caractères, ex. `GH-TOUCH`), seul format accepté par l'API (422 sinon) ; tous les plafonds de ses règles sont exprimés dans cette devise (RG 12). Une transaction de ce pays déclarée dans une autre devise est refusée (422, RG 15).
+1. **Le pays et sa devise** : tous les plafonds de ses règles sont exprimés dans cette devise (RG 12). Une transaction de ce pays déclarée dans une autre devise est refusée (422, RG 15).
 2. **La règle technique de liste noire** `R_LISTE_NOIRE_<pays>` : obligatoire (écart assumé « alerte rattachée à une règle au niveau physique » : toute alerte porte une règle, y compris l'alerte d'une partie listée). Sans elle, l'API signale au démarrage une erreur qui nomme le pays, et une partie listée de ce pays reçoit une erreur 500 sans verdict, jamais une autorisation. Les autres pays continuent de fonctionner.
 3. **Les règles AML du pays**, avec leurs plafonds dans la devise du pays et les services concernés (CONCERNER). Un pays jugé plus risqué reçoit des règles plus strictes : plafonds plus bas, délai plus long, conséquence `BANNIR` plus tôt. La base refuse une règle incohérente (contraintes de `regle_aml`) : règle APRÈS de conséquence `BLOQUER` ou sans période, règle APRÈS qui mesure autre chose que le nombre ou le cumul, règle `BANNIR` ciblant un partenaire, règle d'écart incomplète (RG 17 à 19).
 
@@ -14,15 +14,15 @@ Les services, partenaires et agences sont communs ; la liste noire aussi (un num
 
 ```sql
 BEGIN;
-INSERT INTO pays ("code_Pays", "lib_Pays", "dev_Pays", "stat_Pays") VALUES ('GH-TOUCH', 'Ghana', 'GHS', 'ACTIF');
+INSERT INTO pays ("code_Pays", "lib_Pays", "dev_Pays", "stat_Pays") VALUES ('GH', 'Ghana', 'GHS', 'ACTIF');
 
 INSERT INTO regle_aml ("code_Reg", "fam_Reg", "int_Reg", "perim_Reg", "moment_Reg", "conseq_Reg", "stat_Reg", "code_Pays")
-VALUES ('R_LISTE_NOIRE_GH', 'INTERNE', 'Partie en liste noire', 'TOUS', 'AVANT', 'BLOQUER', 'ACTIF', 'GH-TOUCH');
+VALUES ('R_LISTE_NOIRE_GH', 'INTERNE', 'Partie en liste noire', 'TOUS', 'AVANT', 'BLOQUER', 'ACTIF', 'GH');
 
 INSERT INTO regle_aml ("code_Reg", "fam_Reg", "int_Reg", "perim_Reg", "moment_Reg", "period_Reg", "cumMax_Reg",
   "cible_Reg", "conseq_Reg", "seuilSig_Reg", "stat_Reg", "code_Pays")
 VALUES ('R_CUMUL_JOUR_GH', 'REGLEMENTAIRE', 'Un numéro ne doit pas dépasser 10 000 GHS cumulés par jour', 'TOUS', 'AVANT', 'JOUR', 10000,
-  'TELEPHONE', 'BLOQUER', 80, 'ACTIF', 'GH-TOUCH');
+  'TELEPHONE', 'BLOQUER', 80, 'ACTIF', 'GH');
 INSERT INTO concerner ("code_Reg", "code_Serv")
 SELECT 'R_CUMUL_JOUR_GH', "code_Serv" FROM service WHERE "stat_Serv" = 'ACTIF';
 COMMIT;

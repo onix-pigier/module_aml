@@ -39,7 +39,7 @@ describe('Données de démonstration (npm run demo:donnees)', () => {
 
   it('cumuls non nuls : 465 000 / 500 000 F par jour pour le numéro proche du plafond (93 %)', async () => {
     const { numero } = bilans[0]!.procheDuPlafond;
-    const res = await conformite(r.app, 'demo').get(`/aml/v1/accumulations/cumuls?paysCode=CI-TOUCH&typeCible=TELEPHONE&valeurCible=${encodeURIComponent(numero)}`).expect(200);
+    const res = await conformite(r.app, 'demo').get(`/aml/v1/accumulations/cumuls?paysCode=CI&typeCible=TELEPHONE&valeurCible=${encodeURIComponent(numero)}`).expect(200);
     expect(res.body.periodes).toContainEqual(expect.objectContaining({ periode: 'JOUR', perimetre: 'TOUS', nbTransactions: 2, montantCumule: 465_000 }));
     expect(res.body.regles).toContainEqual(expect.objectContaining({ regle: 'R_CUMUL_JOUR_NUMERO', cumul: 465_000, maximum: 500_000, taux: 93 }));
   });

@@ -24,7 +24,7 @@ export default function () {
     reference: ref,
     cleIdempotence: ref,
     serviceCode: 'MTN_CASHOUT',
-    paysCode: 'CI-TOUCH',
+    paysCode: 'CI',
     natureOperation: 'CASHOUT',
     montant: 10_000 + __VU, // montants distincts : seule R_NB_AGENCE_HEURE joue (comme la recette)
     dateHeure: new Date().toISOString(),

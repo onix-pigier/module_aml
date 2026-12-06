@@ -26,7 +26,7 @@ export async function creerTransaction(
       verdict: champs.verdict ?? 'AUTORISEE',
       score: 0,
       serviceCode: champs.serviceCode ?? 'MTN_CASHOUT',
-      paysCode: champs.paysCode ?? 'CI-TOUCH',
+      paysCode: champs.paysCode ?? 'CI',
       cleIdempotence: reference,
       empreinte: '0'.repeat(64),
       dateEvaluation: champs.dateEvaluation,

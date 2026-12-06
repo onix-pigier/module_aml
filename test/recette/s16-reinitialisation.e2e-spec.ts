@@ -7,7 +7,7 @@ import { demande, numeroCI } from './support/donnees.js';
 describe('Scénario 16 — Réinitialisation des accumulateurs', () => {
   let r: Recette;
   const num = numeroCI();
-  const portee = { paysCode: 'CI-TOUCH', typeCible: 'TELEPHONE', valeurCible: num.national };
+  const portee = { paysCode: 'CI', typeCible: 'TELEPHONE', valeurCible: num.national };
   const route = '/aml/v1/accumulations/reinitialisation';
   const motifReinit = 'Doublon de saisie constaté par la plateforme (recette)';
   let refConfirmee: string;
@@ -47,11 +47,10 @@ describe('Scénario 16 — Réinitialisation des accumulateurs', () => {
     await plateforme(r.app).post(route, { portee, motif: motifReinit, confirmer: true }).expect(400);
   });
 
-  it('sans motif ou code pays hors format : 422, rien ne change', async () => {
+  it('sans motif : 422, rien ne change', async () => {
     await preparer();
     await conformite(r.app, 'resp.surveillance').post(route, { portee, confirmer: true }).expect(422);
     await conformite(r.app, 'resp.surveillance').post(route, { portee, motif: '   ', confirmer: true }).expect(422);
-    await conformite(r.app, 'resp.surveillance').post(route, { portee: { ...portee, paysCode: 'CI' }, motif: 'Erreur de saisie', confirmer: true }).expect(422);
     expect((await compteurJour()).cumul).toBe(400_000n);
   });
 

@@ -20,7 +20,7 @@ describe('Profil habituel (règle d’écart) : sélection des transactions', ()
     refs[nom] = res.body.reference;
   }
   const dateEval = async (nom: string) => (await r.prisma.transaction.findUniqueOrThrow({ where: { reference: refs[nom] } })).dateEvaluation;
-  const profil = (perimetre: 'PAYIN' | 'PAYOUT' | 'TOUS', debut: Date, fin: Date, pays = 'CI-TOUCH', tel = num.e164) =>
+  const profil = (perimetre: 'PAYIN' | 'PAYOUT' | 'TOUS', debut: Date, fin: Date, pays = 'CI', tel = num.e164) =>
     r.prisma.enTransaction((tx) => r.app.get(AccumulationsService).profil(tx, pays, tel, perimetre, debut, fin));
   const LARGE = { debut: new Date('2026-01-01T00:00:00Z'), fin: new Date('2027-01-01T00:00:00Z') };
 
@@ -35,7 +35,7 @@ describe('Profil habituel (règle d’écart) : sélection des transactions', ()
     await operation('T6', { serviceCode: 'MTN_CASHIN', montant: 60_000, numeroDestination: num.national }, 'REUSSIE'); // PAYOUT
     await operation('T7', { serviceCode: 'MTN_CASHIN', montant: 400_000, numeroDestination: num.national }, undefined, 'BLOQUEE');
     // Même numéro (E.164) dans une transaction guinéenne réussie : hors du pays de la règle.
-    await operation('T8', { serviceCode: 'MTN_CASHOUT', paysCode: 'GN-TOUCH', montant: 70_000, numeroOrigine: num.e164 }, 'REUSSIE');
+    await operation('T8', { serviceCode: 'MTN_CASHOUT', paysCode: 'GN', montant: 70_000, numeroOrigine: num.e164 }, 'REUSSIE');
     // Numéro des deux côtés, date déclarée en 2020 (sans effet : seule l'heure serveur compte).
     await operation(
       'T9',
@@ -56,7 +56,7 @@ describe('Profil habituel (règle d’écart) : sélection des transactions', ()
   });
 
   it('pays : la transaction guinéenne n’est comptée que pour la Guinée', async () => {
-    expect(await profil('PAYIN', LARGE.debut, LARGE.fin, 'GN-TOUCH')).toEqual({ nb: 1, somme: 70_000n });
+    expect(await profil('PAYIN', LARGE.debut, LARGE.fin, 'GN')).toEqual({ nb: 1, somme: 70_000n });
   });
 
   it('fenêtre [début ; fin[ sur l’heure serveur : début inclus, fin exclue', async () => {
@@ -74,6 +74,6 @@ describe('Profil habituel (règle d’écart) : sélection des transactions', ()
   });
 
   it('numéro sans historique : 0 transaction, somme 0', async () => {
-    expect(await profil('TOUS', LARGE.debut, LARGE.fin, 'CI-TOUCH', numeroCI().e164)).toEqual({ nb: 0, somme: 0n });
+    expect(await profil('TOUS', LARGE.debut, LARGE.fin, 'CI', numeroCI().e164)).toEqual({ nb: 0, somme: 0n });
   });
 });
