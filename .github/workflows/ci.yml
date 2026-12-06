@@ -42,14 +42,14 @@ jobs:
       - run: npm ci
       - run: npx prisma generate
       - name: Typage
-        run: npx tsc --noEmit -p tsconfig.json
+        run: npm run typecheck
       - run: npm run lint
       - name: Tests unitaires
         run: npm test
       - name: Construction de l'API
         run: npm run build
       - name: Interface /admin (Next.js) — typage et export statique
-        run: npm run build:admin && npm --prefix interface-admin run lint && test -f interface-admin/out/index.html
+        run: npm run build:admin && npm run typecheck:admin && test -f interface-admin/out/index.html
       - name: Recette e2e (19 scénarios) et intégration
         run: npm run test:e2e
 

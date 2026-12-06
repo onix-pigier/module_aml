@@ -13,28 +13,10 @@ docker compose up -d
 ```
 
 ```bash
-npm ci && npx prisma migrate deploy && npx prisma db seed
+npm ci && npm run db:migrate && npm run db:seed
 ```
 
-Pour le développement de l'API seule :
-
-```bash
-npm run dev
-```
-
-Pour servir l'interface exportée par l'API sur le port 3000 :
-
-```bash
-npm run build:admin
-```
-
-Pour l'interface avec rechargement à chaud, dans un second terminal :
-
-```bash
-npm run dev:admin
-```
-
-Ou lancez les deux serveurs ensemble :
+Puis, pour développer l'API et l'interface avec rechargement à chaud :
 
 ```bash
 npm run dev:full
@@ -61,16 +43,43 @@ npm run demo:donnees
 
 Le script rejoue par l'API, comme une plateforme, quelques évaluations et confirmations (environ 45 s) : un numéro à 93 % de son plafond journalier, une transaction signalée (scénario 17), une alerte après exécution (scénario 18), un numéro et une identité bannis (scénario 19). Il affiche à la fin les numéros et références à consulter dans `/admin`. Il peut être relancé : chaque passage utilise des numéros neufs. Il refuse une API qui n'est pas locale.
 
+## Commandes
+
+| Commande | Rôle |
+|---|---|
+| **Développement** | |
+| `npm run dev` | API sur le port 3000, redémarrée à chaque modification de `src/` |
+| `npm run dev:admin` | Interface sur le port 3001, rechargée à chaud ; appels relayés vers l'API du port 3000 |
+| `npm run dev:full` | Les deux à la fois (Ctrl+C arrête les deux) |
+| `npm run start:debug` | API avec le débogueur Node (`--inspect`) |
+| **Construction et production** | |
+| `npm run build` | Compile l'API dans `dist/` |
+| `npm run build:admin` | Installe les dépendances de l'interface et l'exporte dans `interface-admin/out/` (servie sur `:3000/admin` au démarrage suivant de l'API) |
+| `npm start` | Lance l'API compilée (`dist/main`) |
+| **Base de données** | |
+| `npm run db:migrate` | Applique les migrations Prisma |
+| `npm run db:seed` | Charge le référentiel et les règles (jeu de données de la recette) |
+| `npm run demo:donnees` | Remplit la base `aml` par l'API locale (voir ci-dessus) |
+| **Qualité** | |
+| `npm run typecheck` | Vérifie les types de l'API, des tests, des scripts et du seed |
+| `npm run typecheck:admin` | Vérifie les types de l'interface |
+| `npm run lint` | oxlint sur `src/`, `test/`, `scripts/` et `prisma/` |
+| `npm run check` | Les vérifications de la CI qui n'ont pas besoin de base : types, lint, tests unitaires, constructions |
+| **Tests** | |
+| `npm test` | Tests unitaires (API et fonctions de l'interface) |
+| `npm run test:watch` | Tests unitaires relancés à chaque modification |
+| `npm run test:cov` | Tests unitaires avec couverture |
+| `npm run test:debug` | Tests unitaires avec le débogueur, un fichier à la fois |
+| `npm run test:e2e` | Recette e2e et tests d'intégration, sur la base `aml_test` (exige `npm run build:admin`) |
+
+Le code est mis en forme à la main : il n'y a pas de commande de formatage, car Prettier réécrirait une centaine de fichiers.
+
 ## Tester
 
 À la main (curl, Postman, Insomnia) : [docs/tests-manuels.md](docs/tests-manuels.md).
 
 ```bash
-npm test
+npm run check && npm run test:e2e
 ```
 
-```bash
-npm run build:admin && npm run test:e2e
-```
-
-La recette e2e (16 scénarios du mémoire) tourne sur une base dédiée `aml_test` ; elle est rejouée par GitHub Actions à chaque push. Mesures de latence : [docs/performance.md](docs/performance.md).
+La recette e2e (19 scénarios du mémoire) tourne sur une base dédiée `aml_test` ; elle est rejouée par GitHub Actions à chaque push. Mesures de latence : [docs/performance.md](docs/performance.md).
