@@ -34,7 +34,7 @@ function inserer(c: Colonnes) {
     `INSERT INTO regle_aml ("code_Reg", "fam_Reg", "int_Reg", "perim_Reg", "moment_Reg", "period_Reg", "nbMax_Reg", "cumMax_Reg",
        "montMax_Reg", "serie_Reg", "delai_Reg", "cible_Reg", "conseq_Reg", "seuilSig_Reg", "stat_Reg", "code_Pays",
        "facteur_Reg", "fenetre_Reg", "histMin_Reg")
-     VALUES ($1, 'INTERNE', 'Règle de test', 'TOUS', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'INACTIF', 'CI', $12, $13, $14)`,
+     VALUES ($1, 'INTERNE', 'Règle de test', 'TOUS', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'INACTIF', 'CI-TOUCH', $12, $13, $14)`,
     [`${PREFIXE}${++n}`, v.moment, v.periode, v.nbMax, v.cumMax, v.montMax, v.serie, v.delai, v.cible, v.conseq, v.seuilSig, v.facteur, v.fenetre, v.histMin],
   );
 }

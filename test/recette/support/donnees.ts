@@ -63,7 +63,7 @@ export function demande(
   return {
     reference: ref,
     cleIdempotence: ref,
-    paysCode: 'CI',
+    paysCode: 'CI-TOUCH',
     natureOperation: NATURE_PAR_SERVICE[champs.serviceCode],
     dateHeure: instant.toISOString(),
     ...champs,

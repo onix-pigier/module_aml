@@ -111,7 +111,7 @@ En-têtes : content-type: application/json ; x-api-key: \<clé de la plateforme\
 <p>    "reference": "TX-2026-B8423",</p>
 <p>    "cleIdempotence": "TX-2026-B8423",</p>
 <p>    "serviceCode": "MTN_CASHIN",</p>
-<p>    "paysCode": "CI",</p>
+<p>    "paysCode": "CI-TOUCH",</p>
 <p>    "natureOperation": "CASHIN",</p>
 <p>    "montant": 450000,</p>
 <p>    "dateHeure": "2026-11-29T11:00:00Z",</p>
@@ -136,7 +136,7 @@ Réponse HTTP 200 (contrôles conformes abrégés) : la règle R_PAYOUT_MAX est 
 <td><blockquote>
 <p>{</p>
 <p>    "reference": "TX-2026-B8423",</p>
-<p>    "pays": "CI",</p>
+<p>    "pays": "CI-TOUCH",</p>
 <p>    "montant": 450000,</p>
 <p>    "devise": "XOF",</p>
 <p>    "verdict": "BLOQUEE",</p>
@@ -203,7 +203,7 @@ Réponse HTTP 200 (contrôles et cumuls abrégés) : toutes les règles sont con
 <td><blockquote>
 <p>{</p>
 <p>    "reference": "TX-2026-8423",</p>
-<p>    "pays": "CI",</p>
+<p>    "pays": "CI-TOUCH",</p>
 <p>    "montant": 120000,</p>
 <p>    "devise": "XOF",</p>
 <p>    "verdict": "AUTORISEE",</p>

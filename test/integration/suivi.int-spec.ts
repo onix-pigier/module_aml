@@ -39,15 +39,16 @@ describe('Suivi : alertes, transactions signalées, série', () => {
   it('GET /transactions-signalees : autorisées et signalées seulement, filtre pays', async () => {
     const signaleeCI = await evaluer({ serviceCode: 'MTN_CASHOUT', montant: 450_000, numeroOrigine: numeroCI().national });
     expect(signaleeCI.body).toMatchObject({ verdict: 'AUTORISEE', signalee: true });
-    const signaleeGN = await evaluer({ serviceCode: 'MTN_CASHOUT', paysCode: 'GN', montant: 4_500_000, numeroOrigine: numeroGN().national });
+    const signaleeGN = await evaluer({ serviceCode: 'MTN_CASHOUT', paysCode: 'GN-TOUCH', montant: 4_500_000, numeroOrigine: numeroGN().national });
     expect(signaleeGN.body).toMatchObject({ verdict: 'AUTORISEE', signalee: true });
     await evaluer({ serviceCode: 'MTN_CASHOUT', montant: 10_000, numeroOrigine: numeroCI().national }); // autorisée, non signalée
     await evaluer({ serviceCode: 'MTN_CASHIN', montant: 400_000, numeroDestination: numeroCI().national }); // bloquée
 
     const toutes = await alice().get('/aml/v1/transactions-signalees').expect(200);
     expect(toutes.body.map((t: { reference: string }) => t.reference)).toEqual([signaleeGN.body.reference, signaleeCI.body.reference]);
-    const gn = await alice().get('/aml/v1/transactions-signalees?paysCode=GN').expect(200);
-    expect(gn.body).toEqual([expect.objectContaining({ reference: signaleeGN.body.reference, pays: 'GN', montant: 4_500_000, score: 90 })]);
+    const gn = await alice().get('/aml/v1/transactions-signalees?paysCode=GN-TOUCH').expect(200);
+    expect(gn.body).toEqual([expect.objectContaining({ reference: signaleeGN.body.reference, pays: 'GN-TOUCH', montant: 4_500_000, score: 90 })]);
+    await alice().get('/aml/v1/transactions-signalees?paysCode=GN').expect(422); // code pays hors format XX-TOUCH
   });
 
   it('série : les transactions bloquées ne comptent pas (seules les réservations en cours comptent)', async () => {

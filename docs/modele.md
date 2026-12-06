@@ -91,7 +91,7 @@ Un dictionnaire des données est une collection de métadonnées ou de référen
 | **Code**                     | **Signification**                                         | **Type** | **Longueur** | **Nature** | **Observation**  |
 |------------------------------|-----------------------------------------------------------|----------|--------------|------------|------------------|
 | **Entité Pays**              |                                                           |          |              |            |                  |
-| **<u>code_Pays</u>**         | Code du pays (ISO 3166-1)                                 | A        | 2            | E/SIG      | ID               |
+| **<u>code_Pays</u>**         | Code du pays (ISO 3166-1 + « -TOUCH », ex. CI-TOUCH)      | A        | 8            | E/SIG      | ID               |
 | lib_Pays                     | Libellé du pays                                           | A        | 50           | E/SIG      |                  |
 | dev_Pays                     | Devise du pays (ISO 4217)                                 | A        | 3            | E/SIG      |                  |
 | stat_Pays                    | Statut du pays                                            | A        | 10           | E/SIT      |                  |
@@ -283,10 +283,10 @@ Les volumes sont convertis avec 1 Ko = 1 024 octets, 1 Mo = 1 024 Ko et 1 Go = 1
 <p>Clé(s) étrangère(s) : Aucune</p>
 <p>Support : disque dur</p>
 <p>Accès : séquentiel indexé</p></td>
-<td colspan="2"><p>Taille : 65 octets</p>
+<td colspan="2"><p>Taille : 71 octets</p>
 <p>Nombre d’enregistrements : 20</p>
-<p>Volume : 1 300 octets</p>
-<p>soit 1,27 Ko</p></td>
+<p>Volume : 1 420 octets</p>
+<p>soit 1,39 Ko</p></td>
 </tr>
 <tr class="even">
 <td><strong>CODE</strong></td>
@@ -296,9 +296,9 @@ Les volumes sont convertis avec 1 Ko = 1 024 octets, 1 Mo = 1 024 Ko et 1 Go = 1
 </tr>
 <tr class="odd">
 <td>code_Pays</td>
-<td>Code du pays (ISO 3166-1)</td>
+<td>Code du pays (code ISO 3166-1 à 2 lettres + « -TOUCH », ex. CI-TOUCH)</td>
 <td>A</td>
-<td>2</td>
+<td>8</td>
 </tr>
 <tr class="even">
 <td>lib_Pays</td>
@@ -505,10 +505,10 @@ Les volumes sont convertis avec 1 Ko = 1 024 octets, 1 Mo = 1 024 Ko et 1 Go = 1
 <p>Clé(s) étrangère(s) : code_Serv, code_Part, code_Pays</p>
 <p>Support : disque dur</p>
 <p>Accès : séquentiel indexé</p></td>
-<td colspan="2"><p>Taille : 2 811 octets</p>
+<td colspan="2"><p>Taille : 2 817 octets</p>
 <p>Nombre d’enregistrements : 10 000 000</p>
-<p>Volume : 28 110 000 000 octets</p>
-<p>soit 26,18 Go</p></td>
+<p>Volume : 28 170 000 000 octets</p>
+<p>soit 26,24 Go</p></td>
 </tr>
 <tr class="even">
 <td><strong>CODE</strong></td>
@@ -614,9 +614,9 @@ Les volumes sont convertis avec 1 Ko = 1 024 octets, 1 Mo = 1 024 Ko et 1 Go = 1
 </tr>
 <tr class="odd">
 <td>code_Pays</td>
-<td>Code du pays (ISO 3166-1)</td>
+<td>Code du pays (code ISO 3166-1 à 2 lettres + « -TOUCH », ex. CI-TOUCH)</td>
 <td>A</td>
-<td>2</td>
+<td>8</td>
 </tr>
 </tbody>
 </table>
@@ -637,10 +637,10 @@ Les volumes sont convertis avec 1 Ko = 1 024 octets, 1 Mo = 1 024 Ko et 1 Go = 1
 <p>Clé(s) étrangère(s) : code_Pays</p>
 <p>Support : disque dur</p>
 <p>Accès : séquentiel indexé</p></td>
-<td colspan="2"><p>Taille : 300 octets</p>
+<td colspan="2"><p>Taille : 306 octets</p>
 <p>Nombre d’enregistrements : 300</p>
-<p>Volume : 90 000 octets</p>
-<p>soit 87,89 Ko</p></td>
+<p>Volume : 91 800 octets</p>
+<p>soit 89,65 Ko</p></td>
 </tr>
 <tr class="even">
 <td><strong>CODE</strong></td>
@@ -758,9 +758,9 @@ Les volumes sont convertis avec 1 Ko = 1 024 octets, 1 Mo = 1 024 Ko et 1 Go = 1
 </tr>
 <tr class="odd">
 <td>code_Pays</td>
-<td>Code du pays (ISO 3166-1)</td>
+<td>Code du pays (code ISO 3166-1 à 2 lettres + « -TOUCH », ex. CI-TOUCH)</td>
 <td>A</td>
-<td>2</td>
+<td>8</td>
 </tr>
 </tbody>
 </table>
@@ -781,10 +781,10 @@ Les volumes sont convertis avec 1 Ko = 1 024 octets, 1 Mo = 1 024 Ko et 1 Go = 1
 <p>Clé(s) étrangère(s) : code_Pays</p>
 <p>Support : disque dur</p>
 <p>Accès : séquentiel indexé</p></td>
-<td colspan="2"><p>Taille : 692 octets</p>
+<td colspan="2"><p>Taille : 698 octets</p>
 <p>Nombre d’enregistrements : 5 000 000</p>
-<p>Volume : 3 460 000 000 octets</p>
-<p>soit 3,22 Go</p></td>
+<p>Volume : 3 490 000 000 octets</p>
+<p>soit 3,25 Go</p></td>
 </tr>
 <tr class="even">
 <td><strong>CODE</strong></td>
@@ -872,9 +872,9 @@ Les volumes sont convertis avec 1 Ko = 1 024 octets, 1 Mo = 1 024 Ko et 1 Go = 1
 </tr>
 <tr class="even">
 <td>code_Pays</td>
-<td>Code du pays (ISO 3166-1)</td>
+<td>Code du pays (code ISO 3166-1 à 2 lettres + « -TOUCH », ex. CI-TOUCH)</td>
 <td>A</td>
-<td>2</td>
+<td>8</td>
 </tr>
 </tbody>
 </table>
@@ -1359,13 +1359,13 @@ Les volumes sont convertis avec 1 Ko = 1 024 octets, 1 Mo = 1 024 Ko et 1 Go = 1
 
 | **Table**         | **Taille (octets)** | **Enregistrements** | **Volume**   |
 |-------------------|---------------------|---------------------|--------------|
-| PAYS              | 65                  | 20                  | 1,27 Ko      |
+| PAYS              | 71                  | 20                  | 1,39 Ko      |
 | SERVICE           | 131                 | 50                  | 6,40 Ko      |
 | PARTENAIRE_RESEAU | 87                  | 200                 | 16,99 Ko     |
 | AGENCE            | 90                  | 10 000              | 878,91 Ko    |
-| TRANSACTION       | 2 811               | 10 000 000          | 26,18 Go     |
-| REGLE_AML         | 300                 | 300                 | 87,89 Ko     |
-| ACCUMULATION      | 692                 | 5 000 000           | 3,22 Go      |
+| TRANSACTION       | 2 817               | 10 000 000          | 26,24 Go     |
+| REGLE_AML         | 306                 | 300                 | 89,65 Ko     |
+| ACCUMULATION      | 698                 | 5 000 000           | 3,25 Go      |
 | ALERTE            | 353                 | 500 000             | 168,32 Mo    |
 | LISTE_NOIRE       | 700                 | 50 000              | 33,38 Mo     |
 | IMPLIQUER         | 56                  | 15 000 000          | 801,09 Mo    |
@@ -1374,11 +1374,11 @@ Les volumes sont convertis avec 1 Ko = 1 024 octets, 1 Mo = 1 024 Ko et 1 Go = 1
 | CONCERNER         | 45                  | 1 000               | 43,95 Ko     |
 | ENCADRER          | 45                  | 600                 | 26,37 Ko     |
 | VISER             | 45                  | 1 500               | 65,92 Ko     |
-| **TOTAL**         |                     | **210 563 670**     | **44,30 Go** |
+| **TOTAL**         |                     | **210 563 670**     | **44,38 Go** |
 
 Volume logique : PostgreSQL compresse les réponses de plus de 2 Ko ; la recette mesure environ 1 040 octets réels en moyenne pour reponse_Trans (contre 2 344 en texte), la place réelle est donc inférieure.
 
-Le volume logique total des données est d’environ 44,30 Go.
+Le volume logique total des données est d’environ 44,38 Go.
 
 **Note technique (hors mémoire)** : PostgreSQL compresse les réponses de plus de 2 Ko : la recette mesure environ 1 040 octets réels en moyenne pour reponse_Trans, la place réelle est donc inférieure au volume logique. Dimensionnement du disque : (données + index estimés à 50 % + journal de 2 Go) × marge de 1,5, soit environ 103 Go en volume logique et 74 Go avec la compression réelle. Recommandation : 120 Go SSD.
 

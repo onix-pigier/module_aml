@@ -27,7 +27,7 @@ export const demandeEvaluationSchema = z.object({
   reference: z.string().trim().min(1).max(30),
   cleIdempotence: z.string().trim().min(1).max(64),
   serviceCode: z.string().trim().min(1).max(15),
-  paysCode: z.string().regex(/^[A-Z]{2}$/, 'code pays ISO à 2 lettres majuscules'),
+  paysCode: z.string().max(30), // format XX-TOUCH vérifié au niveau 1 (422)
   natureOperation: z.enum(['CASHIN', 'CASHOUT', 'PAIEMENT_MARCHAND']),
   // Montant entier strictement positif : XOF et GNF n'ont pas de subdivision.
   montant: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
@@ -46,7 +46,7 @@ export const demandeEvaluationSchema = z.object({
       reference: 'TRX-2026-000001',
       cleIdempotence: 'TRX-2026-000001',
       serviceCode: 'WAVE_PAIEMENT',
-      paysCode: 'CI',
+      paysCode: 'CI-TOUCH',
       natureOperation: 'PAIEMENT_MARCHAND',
       montant: 15000,
       dateHeure: '2026-11-30T10:15:00Z',

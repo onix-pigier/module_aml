@@ -81,14 +81,14 @@ describe('Interface /admin (e2e)', () => {
     const exploitation = (req: request.Test) => req.set('x-api-key', CLE_API_TEST).set('x-utilisateur', 'recette-admin');
     await request(http).get('/aml/v1/pays').expect(401);
     await request(http).get('/aml/v1/pays').set('x-api-key', CLE_API_TEST).expect(200);
-    await exploitation(request(http).get('/aml/v1/accumulations/cumuls?paysCode=CI&typeCible=AGENCE&valeurCible=AG_TOTAL_01')).expect(200);
+    await exploitation(request(http).get('/aml/v1/accumulations/cumuls?paysCode=CI-TOUCH&typeCible=AGENCE&valeurCible=AG_TOTAL_01')).expect(200);
     // Aperçu sans motif : la route existe et refuse (422), rien n'est écrit.
     await exploitation(request(http).post('/aml/v1/accumulations/reinitialisation'))
-      .send({ portee: { paysCode: 'CI', typeCible: 'AGENCE', valeurCible: 'AG_TOTAL_01' } })
+      .send({ portee: { paysCode: 'CI-TOUCH', typeCible: 'AGENCE', valeurCible: 'AG_TOTAL_01' } })
       .expect(422);
 
     // Écrans de suivi : consultations d'exploitation (clé d'API et x-utilisateur).
-    for (const route of ['/aml/v1/alertes?statut=NOUVELLE', '/aml/v1/transactions-signalees?paysCode=CI', '/aml/v1/liste-noire?statut=ACTIVE']) {
+    for (const route of ['/aml/v1/alertes?statut=NOUVELLE', '/aml/v1/transactions-signalees?paysCode=CI-TOUCH', '/aml/v1/liste-noire?statut=ACTIVE']) {
       await request(http).get(route).expect(401);
       await exploitation(request(http).get(route)).expect(200);
     }

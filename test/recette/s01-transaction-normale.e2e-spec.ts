@@ -19,7 +19,7 @@ describe('Scénario 1 — Transaction normale (paiement marchand de 15 000 F)', 
 
     expect(res.body).toMatchObject({
       reference: d.reference,
-      pays: 'CI',
+      pays: 'CI-TOUCH',
       montant: 15_000,
       devise: 'XOF',
       verdict: 'AUTORISEE',

@@ -6,6 +6,7 @@ import { clesCompteurs, type CibleCompteur } from '../accumulations/compteurs.js
 import { cleTranche } from '../accumulations/tranche.js';
 import { Horloge } from '../common/horloge.js';
 import { dateFrancaise, normaliserNom, normaliserPiece } from '../common/identite.js';
+import { verifierCodePays } from '../common/pays.js';
 import { versNombre } from '../common/taux.js';
 import { normaliserTelephone } from '../common/telephone.js';
 import { PrismaService, type Tx } from '../prisma/prisma.service.js';
@@ -92,7 +93,7 @@ export class EvaluationsService implements OnApplicationBootstrap {
       this.logger.error(
         `Pays actifs sans règle technique de liste noire (alerte rattachée à une règle au niveau physique) : ${codes.join(', ')}. Une partie listée de ces pays produira ` +
           `une erreur 500 sans verdict. Créer une règle active sans cible dont le code commence par R_LISTE_NOIRE ` +
-          `(ex. R_LISTE_NOIRE_${codes[0]}) : voir docs/ajouter-un-pays.md`,
+          `(ex. R_LISTE_NOIRE_${codes[0].slice(0, 2)}) : voir docs/ajouter-un-pays.md`,
       );
     }
     // Règles APRÈS et règles d'écart : mêmes vérifications que les contraintes SQL de REGLE_AML.
@@ -185,6 +186,7 @@ export class EvaluationsService implements OnApplicationBootstrap {
 
   private async verifier(demande: DemandeEvaluation, empreinte: string): Promise<ContexteEvaluation> {
     const invalide = (message: string) => new UnprocessableEntityException(message);
+    verifierCodePays(demande.paysCode);
 
     // Lectures du référentiel en parallèle (hors verrou).
     const [pays, service, agenceOrigine, agenceDestination] = await Promise.all([

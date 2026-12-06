@@ -1,6 +1,7 @@
 import { Injectable, UnprocessableEntityException } from '@nestjs/common';
 import type { Perimetre, Periode, TypeCible } from '../generated/prisma/enums.js';
 import { Horloge } from '../common/horloge.js';
+import { verifierCodePays } from '../common/pays.js';
 import { normaliserTelephone } from '../common/telephone.js';
 import { taux, versNombre } from '../common/taux.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -50,6 +51,7 @@ export class CumulsService {
   ) {}
 
   async consulter(paysCode: string, typeCible: TypeCible, valeurSaisie: string): Promise<CumulsCible> {
+    verifierCodePays(paysCode);
     const pays = await this.prisma.pays.findUnique({ where: { code: paysCode } });
     if (!pays || pays.statut !== 'ACTIF') throw new UnprocessableEntityException('Pays inconnu ou inactif');
 

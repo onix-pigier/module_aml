@@ -51,10 +51,15 @@ describe('Scénario 11 — Sécurité (sans clé, nature incohérente)', () => {
       ['partenaire qui ne correspond pas à l’agence (APPARTENIR)', { agenceOrigine: 'AG_TOTAL_01', partenaireCode: 'PART_B2B_01' }],
       ['partenaire inconnu', { partenaireCode: 'PART_INCONNU' }],
       ['service inconnu', { serviceCode: 'SERVICE_INCONNU', natureOperation: 'CASHOUT' }],
-      ['pays inconnu', { paysCode: 'ZZ' }],
+      ['pays inconnu', { paysCode: 'ZZ-TOUCH' }],
       ['numéro de téléphone invalide', { numeroOrigine: '12345' }],
     ])('422 : %s', async (_cas, champs) => {
       await plateforme(r.app).post('/aml/v1/evaluations', valide(champs)).expect(422);
+    });
+
+    it.each(['CI', 'ci-touch', 'CIV-TOUCH', 'CI-TOUCH ', 'CI_TOUCH', ''])('422 : code pays hors format « %s » (^[A-Z]{2}-TOUCH$)', async (paysCode) => {
+      const res = await plateforme(r.app).post('/aml/v1/evaluations', valide({ paysCode })).expect(422);
+      expect(res.body.message).toMatch(/-TOUCH/);
     });
 
     it('le partenaire fourni et cohérent avec l’agence est accepté (contrôle de non-régression du 422)', async () => {

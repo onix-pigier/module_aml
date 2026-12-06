@@ -12,8 +12,8 @@ type TypeService = 'PAYIN' | 'PAYOUT';
 type Perimetre = TypeService | 'TOUS';
 
 const PAYS = [
-  { code: 'CI', libelle: "Côte d'Ivoire", devise: 'XOF' },
-  { code: 'GN', libelle: 'Guinée', devise: 'GNF' },
+  { code: 'CI-TOUCH', libelle: "Côte d'Ivoire", devise: 'XOF' },
+  { code: 'GN-TOUCH', libelle: 'Guinée', devise: 'GNF' },
 ];
 
 const SERVICES: { code: string; libelle: string; type: TypeService }[] = [
@@ -70,57 +70,57 @@ interface Regle {
 
 const REGLES: Regle[] = [
   {
-    code: 'R_CUMUL_JOUR_NUMERO', pays: 'CI', famille: 'REGLEMENTAIRE',
+    code: 'R_CUMUL_JOUR_NUMERO', pays: 'CI-TOUCH', famille: 'REGLEMENTAIRE',
     intitule: 'Un numéro ne doit pas dépasser 500 000 F cumulés par jour',
     perimetre: 'TOUS', periode: 'JOUR', cumulMax: 500_000, cible: 'TELEPHONE',
     consequence: 'BLOQUER', seuilSig: 80, services: TOUS_SERVICES,
   },
   {
-    code: 'R_PAYOUT_MAX', pays: 'CI', famille: 'REGLEMENTAIRE',
+    code: 'R_PAYOUT_MAX', pays: 'CI-TOUCH', famille: 'REGLEMENTAIRE',
     intitule: 'Un PAYOUT ne doit pas dépasser 300 000 F',
     perimetre: 'PAYOUT', periode: 'JOUR', montantMax: 300_000, cible: 'TELEPHONE',
     consequence: 'BLOQUER', seuilSig: 80, services: ['MTN_CASHIN', 'ORANGE_CASHIN'],
   },
   {
-    code: 'R_MARCHAND_MAX', pays: 'CI', famille: 'INTERNE',
+    code: 'R_MARCHAND_MAX', pays: 'CI-TOUCH', famille: 'INTERNE',
     intitule: 'Un paiement marchand ne doit pas dépasser 150 000 F',
     perimetre: 'PAYIN', periode: 'JOUR', montantMax: 150_000, cible: 'TELEPHONE',
     consequence: 'BLOQUER', seuilSig: 80, services: ['WAVE_PAIEMENT'],
   },
   {
-    code: 'R_INTERDICTION', pays: 'CI', famille: 'REGLEMENTAIRE',
+    code: 'R_INTERDICTION', pays: 'CI-TOUCH', famille: 'REGLEMENTAIRE',
     intitule: 'Toute opération au-delà de 2 000 000 F est interdite',
     perimetre: 'TOUS', periode: 'JOUR', montantMax: 2_000_000, cible: 'TELEPHONE',
     consequence: 'BANNIR', seuilSig: null, services: TOUS_SERVICES,
   },
   {
-    code: 'R_DELAI_NUMERO', pays: 'CI', famille: 'INTERNE',
+    code: 'R_DELAI_NUMERO', pays: 'CI-TOUCH', famille: 'INTERNE',
     intitule: 'Au moins 10 secondes entre deux transactions d’un même numéro',
     perimetre: 'TOUS', periode: 'JOUR', delai: 10, cible: 'TELEPHONE',
     consequence: 'BLOQUER', seuilSig: null, services: TOUS_SERVICES,
   },
   {
-    code: 'R_SERIE_AGENCE', pays: 'CI', famille: 'INTERNE',
+    code: 'R_SERIE_AGENCE', pays: 'CI-TOUCH', famille: 'INTERNE',
     intitule: 'Une agence ne doit pas répéter plus de 5 fois le même montant de retrait par heure',
     perimetre: 'PAYIN', periode: 'HEURE', serieMax: 5, cible: 'AGENCE',
     consequence: 'BLOQUER', seuilSig: null, services: ['MTN_CASHOUT', 'ORANGE_CASHOUT'],
   },
   {
-    code: 'R_NB_AGENCE_HEURE', pays: 'CI', famille: 'INTERNE',
+    code: 'R_NB_AGENCE_HEURE', pays: 'CI-TOUCH', famille: 'INTERNE',
     intitule: 'L’agence AG_TOTAL_03 ne doit pas dépasser 5 retraits par heure',
     perimetre: 'PAYIN', periode: 'HEURE', nbMax: 5, cible: 'AGENCE',
     consequence: 'BLOQUER', seuilSig: null, services: ['MTN_CASHOUT', 'ORANGE_CASHOUT'],
     agences: ['AG_TOTAL_03'],
   },
   {
-    code: 'R_CUMUL_JOUR_NUMERO_GN', pays: 'GN', famille: 'REGLEMENTAIRE',
+    code: 'R_CUMUL_JOUR_NUMERO_GN', pays: 'GN-TOUCH', famille: 'REGLEMENTAIRE',
     intitule: 'Un numéro ne doit pas dépasser 5 000 000 GNF cumulés par jour',
     perimetre: 'TOUS', periode: 'JOUR', cumulMax: 5_000_000, cible: 'TELEPHONE',
     consequence: 'BLOQUER', seuilSig: 80, services: TOUS_SERVICES,
   },
   {
     // Démonstration de la règle d'écart (scénario 17) : VISER AG_TOTAL_04 l'isole des scénarios 1 à 16.
-    code: 'R_ECART_PROFIL_DEMO', pays: 'CI', famille: 'INTERNE',
+    code: 'R_ECART_PROFIL_DEMO', pays: 'CI-TOUCH', famille: 'INTERNE',
     intitule: 'Retrait supérieur à 3 fois la moyenne du numéro',
     perimetre: 'PAYIN', periode: null, cible: 'TELEPHONE',
     consequence: 'ALERTER', seuilSig: null, services: ['MTN_CASHOUT'], agences: ['AG_TOTAL_04'],
@@ -128,26 +128,26 @@ const REGLES: Regle[] = [
   },
   {
     // Démonstration d'une règle APRÈS ALERTER (scénario 18) : VISER AG_TOTAL_05 l'isole des autres scénarios.
-    code: 'R_CUMUL_CONFIRME_DEMO', pays: 'CI', famille: 'INTERNE',
+    code: 'R_CUMUL_CONFIRME_DEMO', pays: 'CI-TOUCH', famille: 'INTERNE',
     intitule: 'Un numéro ne doit pas dépasser 200 000 F de retraits confirmés par jour',
     perimetre: 'PAYIN', moment: 'APRES', periode: 'JOUR', cumulMax: 200_000, cible: 'TELEPHONE',
     consequence: 'ALERTER', seuilSig: null, services: ['MTN_CASHOUT', 'ORANGE_CASHOUT'], agences: ['AG_TOTAL_05'],
   },
   {
     // Démonstration d'une règle APRÈS BANNIR (scénario 19) : VISER AG_TOTAL_06.
-    code: 'R_NB_CONFIRME_DEMO', pays: 'CI', famille: 'INTERNE',
+    code: 'R_NB_CONFIRME_DEMO', pays: 'CI-TOUCH', famille: 'INTERNE',
     intitule: 'Un numéro ne doit pas dépasser 2 retraits réussis par heure',
     perimetre: 'PAYIN', moment: 'APRES', periode: 'HEURE', nbMax: 2, cible: 'TELEPHONE',
     consequence: 'BANNIR', seuilSig: null, services: ['MTN_CASHOUT', 'ORANGE_CASHOUT'], agences: ['AG_TOTAL_06'],
   },
   {
-    code: 'R_LISTE_NOIRE_CI', pays: 'CI', famille: 'INTERNE',
+    code: 'R_LISTE_NOIRE_CI', pays: 'CI-TOUCH', famille: 'INTERNE',
     intitule: 'Partie inscrite en liste noire (règle technique)',
     perimetre: 'TOUS', periode: null, cible: null,
     consequence: 'BLOQUER', seuilSig: null, services: TOUS_SERVICES,
   },
   {
-    code: 'R_LISTE_NOIRE_GN', pays: 'GN', famille: 'INTERNE',
+    code: 'R_LISTE_NOIRE_GN', pays: 'GN-TOUCH', famille: 'INTERNE',
     intitule: 'Partie inscrite en liste noire (règle technique)',
     perimetre: 'TOUS', periode: null, cible: null,
     consequence: 'BLOQUER', seuilSig: null, services: TOUS_SERVICES,

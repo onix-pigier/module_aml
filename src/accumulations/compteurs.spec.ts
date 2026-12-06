@@ -4,7 +4,7 @@ const instant = new Date('2026-11-30T10:15:00Z');
 
 describe('clesCompteurs', () => {
   it('8 compteurs par cible : 4 périodes × (type du service + TOUS)', () => {
-    const cles = clesCompteurs('CI', 'PAYIN', [{ typeCible: 'TELEPHONE', valeurCible: '+2250700000001' }], instant);
+    const cles = clesCompteurs('CI-TOUCH', 'PAYIN', [{ typeCible: 'TELEPHONE', valeurCible: '+2250700000001' }], instant);
     expect(cles).toHaveLength(8);
     expect(new Set(cles.map((c) => `${c.perimetre} ${c.periode} ${c.tranche}`))).toEqual(
       new Set([
@@ -17,18 +17,18 @@ describe('clesCompteurs', () => {
   });
 
   it('PAYOUT : périmètres PAYOUT et TOUS', () => {
-    const cles = clesCompteurs('CI', 'PAYOUT', [{ typeCible: 'AGENCE', valeurCible: 'AG_TOTAL_02' }], instant);
+    const cles = clesCompteurs('CI-TOUCH', 'PAYOUT', [{ typeCible: 'AGENCE', valeurCible: 'AG_TOTAL_02' }], instant);
     expect(new Set(cles.map((c) => c.perimetre))).toEqual(new Set(['PAYOUT', 'TOUS']));
   });
 
   it('un numéro présent en origine et en destination n’est compté qu’une fois', () => {
     const tel = { typeCible: 'TELEPHONE' as const, valeurCible: '+2250700000001' };
-    expect(clesCompteurs('CI', 'PAYIN', [tel, tel], instant)).toHaveLength(8);
+    expect(clesCompteurs('CI-TOUCH', 'PAYIN', [tel, tel], instant)).toHaveLength(8);
   });
 
   it('téléphone + agence : 16 compteurs, triés', () => {
     const cles = clesCompteurs(
-      'CI',
+      'CI-TOUCH',
       'PAYIN',
       [
         { typeCible: 'TELEPHONE', valeurCible: '+2250700000001' },
@@ -43,7 +43,7 @@ describe('clesCompteurs', () => {
 
 describe('trierCles (ordre de verrouillage)', () => {
   const cle = (valeurCible: string, extra: Partial<CleCompteur> = {}): CleCompteur => ({
-    paysCode: 'CI', typeCible: 'TELEPHONE', valeurCible, perimetre: 'TOUS', periode: 'JOUR', tranche: '20261130', ...extra,
+    paysCode: 'CI-TOUCH', typeCible: 'TELEPHONE', valeurCible, perimetre: 'TOUS', periode: 'JOUR', tranche: '20261130', ...extra,
   });
 
   it('même ordre quel que soit l’ordre d’arrivée (deux transactions croisées A→B et B→A)', () => {

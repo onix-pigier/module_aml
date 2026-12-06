@@ -9,13 +9,13 @@ describe('API de cumuls (module 3)', () => {
   let r: Recette;
   let svc: AccumulationsService;
   const num = numeroCI();
-  const url = (valeur: string, type = 'TELEPHONE', pays = 'CI') =>
+  const url = (valeur: string, type = 'TELEPHONE', pays = 'CI-TOUCH') =>
     `/aml/v1/accumulations/cumuls?paysCode=${pays}&typeCible=${type}&valeurCible=${encodeURIComponent(valeur)}`;
 
   async function reserver(reference: string, serviceCode: string, montant: bigint, agence?: string) {
     await r.prisma.enTransaction(async (tx) => {
       const cibles = [{ typeCible: 'TELEPHONE' as const, valeurCible: num.e164 }, ...(agence ? [{ typeCible: 'AGENCE' as const, valeurCible: agence }] : [])];
-      const compteurs = await svc.verrouiller(tx, clesCompteurs('CI', typeDe(serviceCode), cibles, r.horloge.maintenant()));
+      const compteurs = await svc.verrouiller(tx, clesCompteurs('CI-TOUCH', typeDe(serviceCode), cibles, r.horloge.maintenant()));
       await creerTransaction(tx, reference, { montant, numeroOrigine: num.e164, serviceCode, dateEvaluation: r.horloge.maintenant() });
       await svc.reserver(tx, reference, compteurs, montant, typeDe(serviceCode));
     });
@@ -34,7 +34,7 @@ describe('API de cumuls (module 3)', () => {
   it('téléphone : 4 périodes × 3 périmètres et cumul / maximum / reste / taux par règle', async () => {
     const res = await conformite(r.app, 'resp.surveillance').get(url(num.national)).expect(200);
 
-    expect(res.body).toMatchObject({ pays: 'CI', devise: 'XOF', cible: `TELEPHONE ${num.e164}` });
+    expect(res.body).toMatchObject({ pays: 'CI-TOUCH', devise: 'XOF', cible: `TELEPHONE ${num.e164}` });
     expect(res.body.periodes).toHaveLength(12);
     for (const [periode, tranche] of [['HEURE', '2026113010'], ['JOUR', '20261130'], ['SEMAINE', '2026-W49'], ['MOIS', '202611']]) {
       expect(res.body.periodes).toContainEqual({ periode, tranche, perimetre: 'TOUS', nbTransactions: 3, montantCumule: 250_000 });
@@ -52,7 +52,7 @@ describe('API de cumuls (module 3)', () => {
 
   it('règles APRÈS exclues : leur plafond porte sur la part confirmée, pas sur le cumul affiché (provisoire compris)', async () => {
     const apres = await r.prisma.regleAml.findMany({
-      where: { paysCode: 'CI', statut: 'ACTIF', moment: 'APRES', cible: 'TELEPHONE' },
+      where: { paysCode: 'CI-TOUCH', statut: 'ACTIF', moment: 'APRES', cible: 'TELEPHONE' },
       orderBy: { code: 'asc' },
       select: { code: true, cumulMax: true, nbMax: true },
     });
@@ -84,7 +84,7 @@ describe('API de cumuls (module 3)', () => {
   it('nature du plafond (champ mesure) : un nombre ≥ 1 000 reste NOMBRE, un cumul < 1 000 reste CUMUL', async () => {
     // Règles temporaires : l'ancienne déduction de /admin (« maximum < 1 000 = nombre ») se trompait sur les deux.
     const codes = ['R_TEST_NB_GRAND', 'R_TEST_CUMUL_PETIT'];
-    const base = { famille: 'INTERNE', perimetre: 'TOUS', moment: 'AVANT', periode: 'JOUR', cible: 'TELEPHONE', consequence: 'BLOQUER', statut: 'ACTIF', paysCode: 'CI' } as const;
+    const base = { famille: 'INTERNE', perimetre: 'TOUS', moment: 'AVANT', periode: 'JOUR', cible: 'TELEPHONE', consequence: 'BLOQUER', statut: 'ACTIF', paysCode: 'CI-TOUCH' } as const;
     try {
       await r.prisma.regleAml.create({ data: { ...base, code: codes[0]!, intitule: 'Nombre de test', nbMax: 1_500, concerner: { create: [{ serviceCode: 'MTN_CASHOUT' }] } } });
       await r.prisma.regleAml.create({ data: { ...base, code: codes[1]!, intitule: 'Cumul de test', cumulMax: 800n, concerner: { create: [{ serviceCode: 'MTN_CASHOUT' }] } } });
@@ -105,8 +105,10 @@ describe('API de cumuls (module 3)', () => {
   it.each([
     ['sans x-utilisateur', () => plateforme(r.app).get(url(num.national)), 400],
     ['typeCible inconnu', () => conformite(r.app, 'u').get(url(num.national, 'CLIENT')), 400],
-    ['valeurCible absente', () => conformite(r.app, 'u').get('/aml/v1/accumulations/cumuls?paysCode=CI&typeCible=TELEPHONE'), 400],
-    ['pays inconnu', () => conformite(r.app, 'u').get(url(num.national, 'TELEPHONE', 'ZZ')), 422],
+    ['valeurCible absente', () => conformite(r.app, 'u').get('/aml/v1/accumulations/cumuls?paysCode=CI-TOUCH&typeCible=TELEPHONE'), 400],
+    ['paysCode absent', () => conformite(r.app, 'u').get('/aml/v1/accumulations/cumuls?typeCible=TELEPHONE&valeurCible=0505998877'), 400],
+    ['paysCode hors format (ancien code CI)', () => conformite(r.app, 'u').get(url(num.national, 'TELEPHONE', 'CI')), 422],
+    ['pays inconnu', () => conformite(r.app, 'u').get(url(num.national, 'TELEPHONE', 'ZZ-TOUCH')), 422],
     ['numéro invalide', () => conformite(r.app, 'u').get(url('12345')), 422],
     ['agence inconnue', () => conformite(r.app, 'u').get(url('AG_INCONNUE', 'AGENCE')), 422],
   ])('%s → %i', async (_cas, appel, code) => {

@@ -34,7 +34,7 @@ export class AccumulationsController {
   /** BF9 — route d’exploitation : clé d'API + x-utilisateur. */
   @Get('cumuls')
   @ApiOperation({ summary: "Cumuls d'une cible et reste avant plafond", description: 'Heure, jour, semaine, mois × PAYIN / PAYOUT / TOUS ; une entrée par plafond de règle active.' })
-  @ApiQuery({ name: 'paysCode', example: 'CI' })
+  @ApiQuery({ name: 'paysCode', example: 'CI-TOUCH' })
   @ApiQuery({ name: 'typeCible', enum: TYPES_CIBLE })
   @ApiQuery({ name: 'valeurCible', description: 'Téléphone (national ou E.164), code agence ou code partenaire', example: '0505998877' })
   @Reponses({ status: 200, description: '{ pays, devise, cible, periodes, regles }' }, 400, 422)
@@ -44,8 +44,8 @@ export class AccumulationsController {
     @Query('typeCible') typeCible: unknown,
     @Query('valeurCible') valeurCible: unknown,
   ): Promise<CumulsCible> {
-    if (typeof paysCode !== 'string' || !/^[A-Z]{2}$/.test(paysCode)) {
-      throw new BadRequestException('paysCode : code pays ISO à 2 lettres obligatoire');
+    if (typeof paysCode !== 'string' || paysCode.length === 0) {
+      throw new BadRequestException('paysCode obligatoire');
     }
     if (typeof typeCible !== 'string' || !TYPES_CIBLE.includes(typeCible as TypeCible)) {
       throw new BadRequestException(`typeCible : ${TYPES_CIBLE.join(', ')}`);

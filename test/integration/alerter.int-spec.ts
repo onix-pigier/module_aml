@@ -27,7 +27,7 @@ describe('Règle ALERTER : alerte sans blocage', () => {
     await r.prisma.regleAml.create({
       data: {
         code: REGLE, famille: 'INTERNE', intitule: INTITULE, perimetre: 'TOUS', moment: 'AVANT', periode: 'JOUR',
-        montantMax: 10_000n, cible: 'TELEPHONE', consequence: 'ALERTER', seuilSignalement: null, statut: 'ACTIF', paysCode: 'CI',
+        montantMax: 10_000n, cible: 'TELEPHONE', consequence: 'ALERTER', seuilSignalement: null, statut: 'ACTIF', paysCode: 'CI-TOUCH',
         concerner: { create: [{ serviceCode: 'MTN_CASHOUT' }] },
         viser: { create: [{ agenceCode: AGENCE }] },
       },
@@ -75,7 +75,7 @@ describe('Règle ALERTER : alerte sans blocage', () => {
       {
         reference: res.body.reference,
         dateEvaluation: transaction.dateEvaluation.toISOString(),
-        pays: 'CI',
+        pays: 'CI-TOUCH',
         service: 'MTN_CASHOUT',
         montant: 15_000,
         score: 150,

@@ -13,14 +13,14 @@ describe('Scénario 13 — Pays et devise (GNF / XOF)', () => {
   it('GET /pays : CI en XOF, GN en GNF', async () => {
     const res = await plateforme(r.app).get('/aml/v1/pays').expect(200);
     expect(res.body).toEqual([
-      { code: 'CI', libelle: "Côte d'Ivoire", devise: 'XOF' },
-      { code: 'GN', libelle: 'Guinée', devise: 'GNF' },
+      { code: 'CI-TOUCH', libelle: "Côte d'Ivoire", devise: 'XOF' },
+      { code: 'GN-TOUCH', libelle: 'Guinée', devise: 'GNF' },
     ]);
   });
 
   it('transaction GN déclarée en XOF : 422, rien n’est enregistré (devise du pays)', async () => {
     const d = demande(
-      { serviceCode: 'MTN_CASHOUT', paysCode: 'GN', devise: 'XOF', montant: 100_000, numeroOrigine: numeroGN().national },
+      { serviceCode: 'MTN_CASHOUT', paysCode: 'GN-TOUCH', devise: 'XOF', montant: 100_000, numeroOrigine: numeroGN().national },
       r.horloge.maintenant(),
     );
     await plateforme(r.app).post('/aml/v1/evaluations', d).expect(422);
@@ -29,19 +29,19 @@ describe('Scénario 13 — Pays et devise (GNF / XOF)', () => {
 
   it('transaction GN de 4 000 000 GNF : autorisée selon le plafond guinéen (signalée à 80 %)', async () => {
     const num = numeroGN();
-    const d = demande({ serviceCode: 'MTN_CASHOUT', paysCode: 'GN', montant: 4_000_000, numeroOrigine: num.national }, r.horloge.maintenant());
+    const d = demande({ serviceCode: 'MTN_CASHOUT', paysCode: 'GN-TOUCH', montant: 4_000_000, numeroOrigine: num.national }, r.horloge.maintenant());
 
     const res = await plateforme(r.app).post('/aml/v1/evaluations', d).expect(200);
 
-    expect(res.body).toMatchObject({ pays: 'GN', devise: 'GNF', montant: 4_000_000, verdict: 'AUTORISEE', score: 80, signalee: true });
+    expect(res.body).toMatchObject({ pays: 'GN-TOUCH', devise: 'GNF', montant: 4_000_000, verdict: 'AUTORISEE', score: 80, signalee: true });
     expect(controle(res.body, 'R_CUMUL_JOUR_NUMERO_GN')).toMatchObject({ valeurMesuree: 4_000_000, seuil: 5_000_000, taux: 80 });
     // Les règles ivoiriennes ne s'appliquent pas en Guinée.
     expect(controle(res.body, 'R_CUMUL_JOUR_NUMERO')).toBeUndefined();
     expect(controle(res.body, 'R_INTERDICTION')).toBeUndefined();
     expect(res.body.cumuls).toContainEqual(expect.objectContaining({ cible: `TELEPHONE ${num.e164}`, montantCumule: 4_000_000 }));
     // Compteurs rattachés au pays de la transaction (RATTACHER) : les cumuls ne mélangent jamais deux devises.
-    expect(await r.prisma.accumulation.count({ where: { valeurCible: num.e164, paysCode: 'GN' } })).toBe(8);
-    expect(await r.prisma.accumulation.count({ where: { valeurCible: num.e164, paysCode: 'CI' } })).toBe(0);
+    expect(await r.prisma.accumulation.count({ where: { valeurCible: num.e164, paysCode: 'GN-TOUCH' } })).toBe(8);
+    expect(await r.prisma.accumulation.count({ where: { valeurCible: num.e164, paysCode: 'CI-TOUCH' } })).toBe(0);
   });
 
   it('même montant de 600 000 : bloqué en CI (XOF), autorisé en GN (GNF)', async () => {
@@ -55,7 +55,7 @@ describe('Scénario 13 — Pays et devise (GNF / XOF)', () => {
     const gn = await api
       .post(
         '/aml/v1/evaluations',
-        demande({ serviceCode: 'MTN_CASHOUT', paysCode: 'GN', montant: 600_000, numeroOrigine: numeroGN().national }, r.horloge.maintenant()),
+        demande({ serviceCode: 'MTN_CASHOUT', paysCode: 'GN-TOUCH', montant: 600_000, numeroOrigine: numeroGN().national }, r.horloge.maintenant()),
       )
       .expect(200);
     expect(gn.body).toMatchObject({ verdict: 'AUTORISEE', devise: 'GNF', score: 12 });

@@ -2,6 +2,7 @@ import { ConflictException, Injectable, NotFoundException, UnprocessableEntityEx
 import type { ListeNoire } from '../generated/prisma/client.js';
 import { Horloge } from '../common/horloge.js';
 import { dateFrancaise, normaliserNom, normaliserPiece } from '../common/identite.js';
+import { verifierCodePays } from '../common/pays.js';
 import { normaliserTelephone } from '../common/telephone.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { inscriptionCouvrante, verrouillerCibles, type CibleInscription } from './inscriptions.js';
@@ -124,7 +125,8 @@ export class ListeNoireService {
         if (!demande.telephone.startsWith('+') && demande.paysCode === undefined) {
           throw new UnprocessableEntityException('Numéro national : paysCode obligatoire (ou numéro au format +…)');
         }
-        const telephone = normaliserTelephone(demande.telephone, demande.paysCode ?? 'CI');
+        if (demande.paysCode !== undefined) verifierCodePays(demande.paysCode);
+        const telephone = normaliserTelephone(demande.telephone, demande.paysCode ?? 'CI-TOUCH');
         if (!telephone || telephone.length > LONGUEUR_TELEPHONE) throw new UnprocessableEntityException('Numéro de téléphone invalide');
         return { donnees: { telephone }, cible: { typeCible: 'TELEPHONE', telephone } };
       }

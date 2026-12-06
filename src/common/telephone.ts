@@ -7,6 +7,7 @@ import { parsePhoneNumberFromString, type CountryCode } from 'libphonenumber-js'
  * Retourne `null` si le numéro n'est pas valide : à l'appelant de rejeter la demande (422).
  */
 export function normaliserTelephone(brut: string, paysCode: string): string | null {
-  const numero = parsePhoneNumberFromString(brut, paysCode.toUpperCase() as CountryCode);
+  // Code pays « CI-TOUCH » : les 2 premières lettres sont le code ISO du pays.
+  const numero = parsePhoneNumberFromString(brut, paysCode.slice(0, 2).toUpperCase() as CountryCode);
   return numero?.isValid() ? numero.number : null;
 }
