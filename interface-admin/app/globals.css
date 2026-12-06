@@ -1,41 +1,123 @@
 @import 'tailwindcss';
 
 /*
- * Thème inspiré de l'identité InTouch (intouchgroup.net) : bleu #2e52c7, bleu clair #C5DBF8,
- * Hanken Grotesk pour le texte, Raleway pour les titres ; fond clair, cartes blanches arrondies.
+ * Identité « back-office doux » : cartes blanches arrondies sur gris perle, pastilles d'état à point coloré,
+ * violet pour l'action principale et l'écran actif, ambre pour la vigilance, rouge pour le blocage.
+ * Police Onest (SIL OFL, variable), auto-hébergée dans app/fonts (aucune dépendance npm).
  */
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url('./fonts/onest-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url('./fonts/onest-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 @theme {
-  --font-sans: 'Hanken Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
-  --font-display: 'Raleway', 'Hanken Grotesk Variable', ui-sans-serif, sans-serif;
+  --font-sans: 'Onest', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
 
-  --color-marque-50: #f2f6fe;
-  --color-marque-100: #e3ecfc;
-  --color-marque-200: #c5dbf8;
-  --color-marque-300: #9dbdf2;
-  --color-marque-500: #4d65ff;
-  --color-marque-600: #3a5bd8;
-  --color-marque-700: #2e52c7;
-  --color-marque-800: #25429f;
-  --color-marque-900: #1b2f6e;
-  --color-encre: #0f1b3d;
+  /* Fond gris perle, pistes et filets. */
+  --color-perle: #f6f6f8;
+  --color-piste: #eeeef2;
+  --color-filet: #ebebef;
+  /* Bord des champs et des boutons secondaires : 3:1 au moins sur blanc (composant d'interface). */
+  --color-trait: #8f8f9c;
+  --color-bord: #e2e2e8;
 
-  --color-succes: #10b981;
-  --color-vigilance: #f59e0b;
-  /* Rouge foncé : texte blanc ≥ 5:1 sur les boutons de réinitialisation et de levée (AA). */
-  --color-danger: #c62828;
-  --color-danger-fonce: #a51d1d;
+  /* Violet : action principale, écran actif, focus (texte blanc 5,7:1 sur 600). */
+  --color-violet-50: #f5f0ff;
+  --color-violet-100: #ece2ff;
+  --color-violet-200: #d9c7ff;
+  --color-violet-500: #9056f5;
+  --color-violet-600: #7c3aed;
+  --color-violet-700: #6d28d9;
+  --color-violet-800: #5b21b6;
+
+  /* Ambre : vigilance (plafond proche, alerte). Texte ambre foncé sur fond ambre pâle : 4,8:1. */
+  --color-ambre: #f5a524;
+  --color-ambre-50: #fff6e5;
+  --color-ambre-texte: #93500a;
+
+  /* Rouge : blocage et actions irréversibles (texte blanc 4,8:1). */
+  --color-danger: #d92d20;
+  --color-danger-fonce: #b42318;
+  --color-danger-50: #fef3f2;
+
+  /* Vert : réussite et autorisation. */
+  --color-succes: #067647;
+  --color-succes-point: #17b26a;
+  --color-succes-50: #ecfdf3;
+
+  /* Bleu : en attente. */
+  --color-info: #175cd3;
+  --color-info-50: #eff8ff;
+
+  /* Trois encres (pâle : 4,8:1 sur blanc). */
+  --color-encre: #18181b;
+  --color-encre-doux: #52525b;
+  --color-encre-pale: #6b6b76;
 }
 
 @layer base {
+  html {
+    scrollbar-color: #c8c8d0 transparent;
+  }
   body {
-    @apply bg-marque-50 font-sans text-encre antialiased;
+    @apply bg-perle font-sans text-encre antialiased;
+    caret-color: var(--color-violet-600);
   }
   ::selection {
-    @apply bg-marque-200 text-encre;
+    @apply bg-violet-100 text-encre;
   }
   h1,
   h2,
   h3 {
-    @apply font-display;
+    text-wrap: balance;
+  }
+  table {
+    font-variant-numeric: tabular-nums;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-violet-600);
+    outline-offset: 2px;
+  }
+}
+
+/*
+ * Listes déroulantes : chevron dessiné au trait des icônes (1,75 px), à la place de celui du système.
+ * Hors couche : l'emporte sur le padding des utilitaires pour réserver la place du chevron.
+ */
+select:not([multiple]) {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b6b76' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  background-size: 1rem;
+  padding-right: 2.25rem;
+}
+
+/* Seul mouvement de l'interface : l'écran affiché apparaît en glissant légèrement (rejoué à chaque changement d'écran). */
+@keyframes entree {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.entree-ecran {
+  animation: entree 280ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .entree-ecran {
+    animation: none;
   }
 }

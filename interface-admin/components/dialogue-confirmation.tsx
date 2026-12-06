@@ -38,38 +38,38 @@ export function DialogueConfirmation({
   return (
     <Dialogue ouvert={ouvert} titre="Confirmer la réinitialisation" chargement={chargement} onFermer={onAnnuler}>
       <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-2.5 px-6 pt-5 text-sm">
-        <dt className="text-slate-600">Cible</dt>
+        <dt className="text-encre-doux">Cible</dt>
         <dd className="font-semibold">
           {formatCible(cible)} · {pays}
         </dd>
-        <dt className="text-slate-600">Périodes</dt>
+        <dt className="text-encre-doux">Périodes</dt>
         <dd className="font-semibold">{portee.periode ? `${LIBELLE_PERIODE[portee.periode]} en cours` : 'Heure, jour, semaine et mois en cours'}</dd>
-        <dt className="text-slate-600">Motif</dt>
+        <dt className="text-encre-doux">Motif</dt>
         <dd className="whitespace-pre-wrap break-words font-semibold">{motif}</dd>
-        <dt className="text-slate-600">Auteur</dt>
+        <dt className="text-encre-doux">Auteur</dt>
         <dd className="font-semibold">{auteur}</dd>
       </dl>
 
       <div className="px-6 pt-5">
         <p className="mb-2 text-sm font-semibold">
-          Effet sur les cumuls (tous services, {apercu.compteurs.length} compteur{apercu.compteurs.length > 1 ? 's' : ''} au total)
+          Effet (tous services)
         </p>
-        <ul className="divide-y divide-marque-100 rounded-xl border border-marque-100 text-sm">
+        <ul className="divide-y divide-filet rounded-[12px] border border-bord text-sm">
           {resume.map((r) => (
             <li key={r.periode} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 px-4 py-2.5">
               <span className="font-semibold">{LIBELLE_PERIODE[r.periode]}</span>
               <span className="tabular-nums">
-                <span className="text-slate-600">{formatMontant(r.avant.montantCumule, devise)}</span>
-                <span aria-hidden className="px-1.5 text-slate-500">→</span>
+                <span className="text-encre-doux">{formatMontant(r.avant.montantCumule, devise)}</span>
+                <span aria-hidden className="px-1.5 text-encre-pale">→</span>
                 <span className="sr-only"> devient </span>
-                <span className="font-bold text-marque-800">{formatMontant(r.apres.montantCumule, devise)}</span>
-                <span className="ml-2 text-xs text-slate-600">({formatTransactions(r.apres.nbTransactions)})</span>
+                <span className="font-semibold text-violet-700">{formatMontant(r.apres.montantCumule, devise)}</span>
+                <span className="ml-2 text-xs text-encre-doux">({formatTransactions(r.apres.nbTransactions)})</span>
               </span>
             </li>
           ))}
         </ul>
-        <p className="mt-3 text-xs text-slate-600">
-          Le confirmé est remis à zéro ; les transactions encore en réservation provisoire restent comptées. La date, l'auteur et le motif sont enregistrés sur chaque compteur.
+        <p className="mt-3 text-xs text-encre-doux">
+          Les réservations provisoires restent comptées.
         </p>
       </div>
 

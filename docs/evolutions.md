@@ -43,6 +43,12 @@ Décisions du 30/11/2026, après revue par les agents du projet (architect, code
 - **Proposition V2** : un rôle par clé, **plateforme** (évaluation, simulation, confirmation, consultation d'une transaction) ou **exploitation** (cumuls, réinitialisation, liste noire et levées, alertes, transactions signalées), refusé en 403 hors de son rôle ; chaque évaluation, confirmation et action d'exploitation enregistre l'identifiant de la clé appelante (jamais la clé elle-même), pour savoir quelle plateforme ou quel poste d'exploitation est à l'origine d'un appel.
 - **Impact** : codes de réponse du mémoire (403 ajouté), colonne d'identifiant de clé dans `TRANSACTION` et dans la trace des actions d'exploitation (MLD), configuration des clés.
 
+### 7. Cumuls d'une date passée
+
+- **État V1** : `GET /aml/v1/accumulations/cumuls` et l'écran Cumuls de `/admin` ne montrent que les tranches en cours (heure, jour, semaine, mois, sur l'heure du serveur en UTC). Les compteurs des tranches passées restent en base (aucun compteur n'est supprimé), mais ne sont pas consultables.
+- **Proposition V2** : paramètre de date facultatif sur la consultation des cumuls, qui choisit les tranches contenant cette date ; pour une date passée, « reste avant plafond » devient « plafond atteint ou non ». La réinitialisation reste limitée aux tranches en cours.
+- **Impact** : contrat de `GET /aml/v1/accumulations/cumuls` (paramètre ajouté, compatible), exemple de réponse du mémoire s'il y figure. Écarté de la V1 le 06/12/2026 : contrat d'API inchangé.
+
 ## Limites connues de la V1
 
 - **Destinataire autre qu'un numéro de téléphone** : non pris en charge. `numeroOrigine` et `numeroDestination` sont normalisés au format téléphone (E.164) ; une autre valeur (compte, facture, référence de 13 chiffres…) est refusée en 422 et l'évaluation n'a pas lieu. Pour un paiement vers un compte ou une facture, la plateforme envoie le numéro du payeur et l'agence, sans destinataire.

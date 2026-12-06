@@ -2,6 +2,8 @@
 import type { Inscription, ResultatReinitialisation } from './api';
 import {
   cibleInscription,
+  periodesEnAvant,
+  tronquerMilieu,
   etapeLevee,
   formatCible,
   formatDateHeure,
@@ -30,7 +32,7 @@ describe('formatCible — un seul libellé par type de cible', () => {
   it('cible renvoyée par l’API : type en français, valeur normalisée conservée', () => {
     expect(formatCible('TELEPHONE +2250505998877')).toBe('Téléphone +2250505998877');
     expect(formatCible('AGENCE AG_TOTAL_01')).toBe('Agence AG_TOTAL_01');
-    expect(formatCible('PARTENAIRE PART_TOTAL')).toBe('Partenaire PART_TOTAL');
+    expect(formatCible('PARTENAIRE PART_TOTAL')).toBe('Réseau PART_TOTAL');
     expect(valeurCible('TELEPHONE +2250505998877')).toBe('+2250505998877');
   });
   it('format inattendu : rendu tel quel, jamais vidé', () => {
@@ -202,5 +204,25 @@ describe('lireCause — cause d’une inscription en liste noire', () => {
       regle: null,
       details: ['Automatique', 'Texte libre'],
     });
+  });
+});
+
+describe('tronquerMilieu', () => {
+  it('garde le début et la fin d’un identifiant long', () => {
+    expect(tronquerMilieu('cmxbqoy2y0001mjljp1x5sicc')).toBe('cmxbqoy2…x5sicc');
+  });
+  it('laisse intact un identifiant court', () => {
+    expect(tronquerMilieu('DEMO-S17-12')).toBe('DEMO-S17-12');
+    expect(tronquerMilieu('123456789012345')).toBe('123456789012345');
+  });
+});
+
+describe('periodesEnAvant', () => {
+  it('met en avant les périodes visées par un plafond et replie les autres, dans l’ordre heure → mois', () => {
+    expect(periodesEnAvant([{ periode: 'JOUR' }])).toEqual({ enAvant: ['JOUR'], repliees: ['HEURE', 'SEMAINE', 'MOIS'] });
+    expect(periodesEnAvant([{ periode: 'MOIS' }, { periode: 'HEURE' }, { periode: 'MOIS' }])).toEqual({ enAvant: ['HEURE', 'MOIS'], repliees: ['JOUR', 'SEMAINE'] });
+  });
+  it('sans plafond, affiche les quatre périodes sans en replier', () => {
+    expect(periodesEnAvant([])).toEqual({ enAvant: ['HEURE', 'JOUR', 'SEMAINE', 'MOIS'], repliees: [] });
   });
 });

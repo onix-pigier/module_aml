@@ -1,9 +1,30 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
-import { Bouton, Carte, Champ, Message, Pastille, Tableau, classeSaisie, type Ton } from './ui';
-import { ErreurApi, listerAlertes, listerSignalees, type Alerte, type Identifiants, type Pays, type StatutAlerte, type TransactionSignalee } from '@/lib/api';
-import { LIBELLE_CONSEQUENCE, LIBELLE_STATUT_ALERTE, LIBELLE_STATUT_OPERATIONNEL, formatDateHeure, formatMontant, lireMotif } from '@/lib/format';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { Bouton, Carte, Champ, Identifiant, Message, Pagination, Pastille, Tableau, classeSaisie, usePagination, type Ton } from './ui';
+import {
+  ErreurApi,
+  listerAlertes,
+  listerSignalees,
+  type Alerte,
+  type DonneesTransaction,
+  type FiltreTransaction,
+  type Identifiants,
+  type Referentiel,
+  type StatutAlerte,
+  type StatutOperationnel,
+  type TransactionSignalee,
+} from '@/lib/api';
+import {
+  LIBELLE_CONSEQUENCE,
+  LIBELLE_STATUT_ALERTE,
+  LIBELLE_STATUT_OPERATIONNEL,
+  LIBELLE_VERDICT,
+  codeLibelle,
+  formatDateHeure,
+  formatMontant,
+  lireMotif,
+} from '@/lib/format';
 
 const texteErreur = (e: unknown) => (e instanceof ErreurApi ? e.message : 'Erreur inattendue.');
 const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? 's' : ''}`;
@@ -26,99 +47,269 @@ function useListe<T, F>(lire: (filtre: F) => Promise<T[]>, initial: F) {
   return { ...etat, charger };
 }
 
-const TON_CONSEQUENCE: Record<Alerte['consequence'], Ton> = { ALERTE: 'avertissement', BLOCAGE: 'danger', BANNISSEMENT: 'danger' };
+const TON_CONSEQUENCE: Record<Alerte['consequence'], Ton> = { ALERTE: 'avertissement', BLOCAGE: 'danger', BANNISSEMENT: 'encre' };
+const TON_ETAT: Record<StatutOperationnel, Ton> = { EN_ATTENTE: 'info', REUSSIE: 'succes', ECHOUEE: 'neutre', ANNULEE: 'neutre' };
 
-/** Cible affichée comme dans la liste noire : type au-dessus, valeur en gras (« Téléphone +225… »). */
-function CelluleCible({ cible }: { cible: string }) {
-  const espace = cible.indexOf(' ');
+/** Filtres saisis : chaînes vides = filtre absent (jamais envoyé). */
+type Saisie = Required<{ [K in keyof FiltreTransaction]: string }>;
+const SAISIE_VIDE: Saisie = { dateDebut: '', dateFin: '', etat: '', paysCode: '', agence: '', serviceCode: '', partenaireCode: '', destinataire: '' };
+const versFiltre = (s: Saisie): FiltreTransaction => ({
+  ...Object.fromEntries(Object.entries(s).map(([k, v]) => [k, v.trim() || undefined])),
+  etat: (s.etat || undefined) as StatutOperationnel | undefined,
+});
+
+/**
+ * Filtres du back-office, dans son ordre : date de transaction, état, pays, agence, service, réseau (partenaire),
+ * destinataire. Listes au format « code (libellé) ». `apres` : filtres propres à l'écran, placés après.
+ */
+function FiltresTransaction({
+  saisie,
+  modifier,
+  referentiel,
+  apres,
+  enCours,
+  action,
+  onSubmit,
+}: {
+  saisie: Saisie;
+  modifier: (s: Saisie) => void;
+  referentiel: Referentiel;
+  apres?: ReactNode;
+  enCours: boolean;
+  action: string;
+  onSubmit: (e: FormEvent) => void;
+}) {
+  const champ = (cle: keyof Saisie) => ({ value: saisie[cle], onChange: (e: { target: { value: string } }) => modifier({ ...saisie, [cle]: e.target.value }) });
+  return (
+    <form onSubmit={onSubmit} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 [&>*]:min-w-0" autoComplete="off">
+      <fieldset className="sm:col-span-2">
+        <legend className="mb-1.5 text-sm font-semibold text-encre">Date de transaction</legend>
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 sm:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)]">
+          <span className="text-sm text-encre-doux">du</span>
+          <input type="date" aria-label="Date de transaction : du" max={saisie.dateFin || undefined} {...champ('dateDebut')} className={classeSaisie} />
+          <span className="text-sm text-encre-doux">au</span>
+          <input type="date" aria-label="Date de transaction : au" min={saisie.dateDebut || undefined} {...champ('dateFin')} className={classeSaisie} />
+        </div>
+      </fieldset>
+      <Champ libelle="Etat">
+        <select {...champ('etat')} className={classeSaisie}>
+          <option value="">Tous</option>
+          {Object.entries(LIBELLE_STATUT_OPERATIONNEL).map(([code, libelle]) => (
+            <option key={code} value={code}>
+              {codeLibelle(code, libelle)}
+            </option>
+          ))}
+        </select>
+      </Champ>
+      <Champ libelle="Pays">
+        <select {...champ('paysCode')} className={classeSaisie}>
+          <option value="">Tous</option>
+          {referentiel.pays.map((p) => (
+            <option key={p.code} value={p.code}>
+              {codeLibelle(p.code, p.libelle)}
+            </option>
+          ))}
+        </select>
+      </Champ>
+      <Champ libelle="Agence">
+        <input type="text" maxLength={15} spellCheck={false} placeholder="Code agence, ex. AG_TOTAL_05" {...champ('agence')} className={classeSaisie} />
+      </Champ>
+      <Champ libelle="Service">
+        <select {...champ('serviceCode')} className={classeSaisie}>
+          <option value="">Tous</option>
+          {referentiel.services.map((s) => (
+            <option key={s.code} value={s.code}>
+              {codeLibelle(s.code, s.libelle)}
+            </option>
+          ))}
+        </select>
+      </Champ>
+      <Champ libelle="Réseau">
+        <select {...champ('partenaireCode')} className={classeSaisie}>
+          <option value="">Tous</option>
+          {referentiel.partenaires.map((p) => (
+            <option key={p.code} value={p.code}>
+              {codeLibelle(p.code, p.libelle)}
+            </option>
+          ))}
+        </select>
+      </Champ>
+      <Champ libelle="Destinataire" aide="National : choisir le pays.">
+        <input
+          type="text"
+          inputMode="tel"
+          maxLength={30}
+          spellCheck={false}
+          placeholder="Ex. +2250505998877"
+          {...champ('destinataire')}
+          className={classeSaisie}
+        />
+      </Champ>
+      {apres}
+      <div className="flex flex-wrap items-end gap-3 sm:col-span-2 lg:col-span-4">
+        <Bouton type="submit" chargement={enCours}>
+          {action}
+        </Bouton>
+        <Bouton type="button" variante="discret" onClick={() => modifier(SAISIE_VIDE)}>
+          Effacer les filtres
+        </Bouton>
+      </div>
+    </form>
+  );
+}
+
+/** Colonnes du back-office, dans son ordre, puis verdict et score de l'AML. */
+const ENTETES_TRANSACTION = [
+  { libelle: 'Destinataire' },
+  { libelle: 'Montant', nombre: true },
+  { libelle: 'Code service' },
+  { libelle: 'Nom agence' },
+  { libelle: 'Réseau' },
+  { libelle: 'Pays' },
+  { libelle: 'Date' },
+  { libelle: 'Etat' },
+  { libelle: 'Verdict' },
+  { libelle: 'Score', nombre: true },
+];
+
+/** Valeur principale, et précision en petit dessous (libellé, code) ; tiret si la donnée est absente. */
+function Double({ haut, bas, mono }: { haut: string | null; bas?: string | null; mono?: boolean }) {
+  if (!haut) return <span className="text-encre-pale">—</span>;
   return (
     <>
-      <span className="block text-xs text-slate-600">{espace < 0 ? '' : cible.slice(0, espace)}</span>
-      <span className="block break-words font-semibold">{espace < 0 ? cible : cible.slice(espace + 1)}</span>
+      {/* Le libellé passe à la ligne dans la largeur de sa colonne : jamais coupé. */}
+      <span className={`block ${mono ? 'whitespace-nowrap font-mono text-[13px] font-medium' : 'font-medium'} text-encre`}>{haut}</span>
+      {bas && <span className="block text-xs text-encre-doux">{bas}</span>}
     </>
   );
 }
 
-/**
- * Ligne d'alerte : le motif du serveur est découpé en règle, cible et constat. Un motif hors format
- * (tronqué à 255 caractères) est affiché tel quel sur les trois colonnes, sous le code de sa règle.
- */
-function LigneAlerte({ a }: { a: Alerte }) {
-  const lu = lireMotif(a.motif);
+/** Date et heure UTC sur deux lignes : la colonne reste étroite. */
+function DateHeure({ iso }: { iso: string }) {
+  const [date, heure] = formatDateHeure(iso).split(' ');
   return (
-    <tr className="align-top hover:bg-marque-50/50">
-      <td className="whitespace-nowrap py-3 tabular-nums">{formatDateHeure(a.dateHeure)}</td>
-      <td className="py-3">
-        <Pastille ton={TON_CONSEQUENCE[a.consequence]}>{LIBELLE_CONSEQUENCE[a.consequence]}</Pastille>
-      </td>
-      {lu ? (
-        <>
-          <td className="min-w-48 py-3">
-            <span className="block break-all font-mono text-xs font-semibold text-encre">{lu.regle}</span>
-            <span className="block text-xs text-slate-600">{lu.intitule}</span>
-          </td>
-          <td className="py-3">
-            <CelluleCible cible={lu.cible} />
-          </td>
-          <td className="min-w-56 py-3">
-            <span className="block">{lu.constat}</span>
-            {lu.precision && <span className="block text-xs text-slate-600">{lu.precision}</span>}
-          </td>
-        </>
-      ) : (
-        <td colSpan={3} className="py-3">
-          <span className="block break-all font-mono text-xs font-semibold text-encre">{a.regle}</span>
-          <span className="block leading-relaxed">{a.motif}</span>
-        </td>
-      )}
-      <td className="py-3">
-        {/* Référence de 30 caractères au plus : sur une ligne. */}
-        <span className="block whitespace-nowrap font-mono text-xs">{a.transaction}</span>
-        {/* Inscription créée par un bannissement ; celle d'une partie déjà listée est dans le constat. */}
-        {a.listeNoire && (a.consequence === 'BANNISSEMENT' || !lu) && (
-          <span className="mt-1 block text-xs text-slate-600">
-            Inscription n° <span className="whitespace-nowrap font-mono">{a.listeNoire}</span>
-          </span>
-        )}
-      </td>
-      <td className="py-3">
-        <Pastille ton="neutre">{LIBELLE_STATUT_ALERTE[a.statut]}</Pastille>
-      </td>
-    </tr>
+    <>
+      <span className="block whitespace-nowrap tabular-nums">{date}</span>
+      <span className="block text-xs tabular-nums text-encre-pale">{heure} UTC</span>
+    </>
   );
 }
 
-/** Écran « Alertes » (BF11) : alertes, plus récentes d'abord, filtrées par statut de traitement et par agence impliquée. */
-export function EcranAlertes({ ids }: { ids: Identifiants }) {
+function CellulesTransaction({ t, date, referentiel }: { t: DonneesTransaction; date: string; referentiel: Referentiel }) {
+  const devise = referentiel.pays.find((p) => p.code === t.pays)?.devise ?? '';
+  return (
+    <>
+      <td className="py-3">
+        {/* Destinataire = numéro de destination, sinon numéro d'origine (signalé dessous). */}
+        <Double haut={t.numeroDestination ?? t.numeroOrigine} bas={t.numeroDestination ? null : t.numeroOrigine ? "Numéro d'origine" : null} />
+      </td>
+      <td className="whitespace-nowrap py-3 text-right font-semibold tabular-nums">{formatMontant(t.montant, devise)}</td>
+      <td className="max-w-36 py-3">
+        <Double haut={t.service} bas={t.libelleService} mono />
+      </td>
+      <td className="min-w-28 max-w-40 py-3">
+        <Double haut={t.nomAgence} bas={t.agence} />
+      </td>
+      <td className="min-w-28 max-w-36 py-3">
+        <Double haut={t.partenaire} bas={t.libellePartenaire} mono />
+      </td>
+      <td className="py-3">
+        {/* Code ISO seul ; le nom du pays en infobulle et pour les lecteurs d'écran. */}
+        <abbr title={t.libellePays} className="font-mono text-[13px] font-medium text-encre no-underline">
+          {t.pays}
+        </abbr>
+        <span className="sr-only"> ({t.libellePays})</span>
+      </td>
+      <td className="py-3">
+        <DateHeure iso={date} />
+      </td>
+      <td className="py-3">
+        <Pastille ton={TON_ETAT[t.statutOperationnel]}>{LIBELLE_STATUT_OPERATIONNEL[t.statutOperationnel]}</Pastille>
+      </td>
+      <td className="py-3">
+        <Pastille ton={t.verdict === 'BLOQUEE' ? 'danger' : 'succes'}>{LIBELLE_VERDICT[t.verdict]}</Pastille>
+      </td>
+      {/* Rouge réservé au blocage ; ambre pour une autorisée qui a franchi un seuil (règle ALERTER). */}
+      <td className={`py-3 text-right font-semibold tabular-nums ${t.verdict === 'BLOQUEE' ? 'text-danger' : t.score >= 100 ? 'text-ambre-texte' : 'text-encre'}`}>{t.score}</td>
+    </>
+  );
+}
+
+/** Motif de l'alerte découpé en règle, cible et constat ; un motif hors format (tronqué à 255 caractères) est affiché tel quel. */
+function CelluleMotif({ a }: { a: Alerte }) {
+  const lu = lireMotif(a.motif);
+  if (!lu) {
+    return (
+      <>
+        <span className="block break-all font-mono text-xs font-semibold text-encre">{a.regle}</span>
+        <span className="block leading-relaxed">{a.motif}</span>
+      </>
+    );
+  }
+  const espace = lu.cible.indexOf(' ');
+  return (
+    <>
+      {/* Règle et cible, puis le constat, puis l'intitulé et la précision en une ligne secondaire. */}
+      <span className="block">
+        <span className="font-mono text-xs font-semibold text-encre">{lu.regle}</span>
+        <span className="text-encre-pale"> · </span>
+        <span className="text-xs text-encre-doux">{espace < 0 ? '' : `${lu.cible.slice(0, espace)} `}</span>
+        <span className="whitespace-nowrap font-medium">{espace < 0 ? lu.cible : lu.cible.slice(espace + 1)}</span>
+      </span>
+      <span className="block">{lu.constat}</span>
+      <span className="block text-xs text-encre-pale">
+        {lu.intitule}
+        {lu.precision && ` · ${lu.precision}`}
+      </span>
+    </>
+  );
+}
+
+/** Référence de la transaction, en entier sur une ligne (30 caractères au plus) : dernière colonne, elle prend le débordement. */
+const CelluleReference = ({ reference, children }: { reference: string; children?: ReactNode }) => (
+  <td className="py-3">
+    <span className="block whitespace-nowrap font-mono text-xs">{reference}</span>
+    {children}
+  </td>
+);
+
+/** Écran « Alertes » (BF11) : alertes, plus récentes d'abord, avec les données de leur transaction. */
+export function EcranAlertes({ ids, referentiel }: { ids: Identifiants; referentiel: Referentiel }) {
+  const [saisie, setSaisie] = useState<Saisie>(SAISIE_VIDE);
   const [statut, setStatut] = useState<StatutAlerte | ''>('');
-  const [agence, setAgence] = useState('');
-  const liste = useListe((f: { statut?: StatutAlerte; agence?: string }) => listerAlertes(ids, f), {});
+  const liste = useListe((f: FiltreTransaction & { statut?: StatutAlerte }) => listerAlertes(ids, f), {});
+  const pages = usePagination(liste.lignes);
 
   const afficher = (e: FormEvent) => {
     e.preventDefault();
-    void liste.charger({ statut: statut || undefined, agence: agence.trim() || undefined });
+    void liste.charger({ ...versFiltre(saisie), statut: statut || undefined });
   };
 
   return (
-    <Carte>
-      <form onSubmit={afficher} className="grid gap-4 sm:grid-cols-[200px_220px_auto] sm:items-end sm:justify-start" autoComplete="off">
-        <Champ libelle="Statut">
-          <select value={statut} onChange={(e) => setStatut(e.target.value as StatutAlerte | '')} className={classeSaisie}>
-            <option value="">Tous</option>
-            {Object.entries(LIBELLE_STATUT_ALERTE).map(([v, l]) => (
-              <option key={v} value={v}>
-                {l}
-              </option>
-            ))}
-          </select>
-        </Champ>
-        <Champ libelle="Agence impliquée">
-          <input type="text" maxLength={15} spellCheck={false} placeholder="Ex. AG_TOTAL_05" value={agence} onChange={(e) => setAgence(e.target.value)} className={classeSaisie} />
-        </Champ>
-        <Bouton type="submit" chargement={liste.enCours}>
-          Afficher les alertes
-        </Bouton>
-      </form>
+    <Carte flush={Boolean(liste.lignes?.length)}>
+      <FiltresTransaction
+        saisie={saisie}
+        modifier={(s) => {
+          setSaisie(s);
+          if (s === SAISIE_VIDE) setStatut('');
+        }}
+        referentiel={referentiel}
+        enCours={liste.enCours}
+        action="Afficher les alertes"
+        onSubmit={afficher}
+        apres={
+          <Champ libelle="Statut de l'alerte">
+            <select value={statut} onChange={(e) => setStatut(e.target.value as StatutAlerte | '')} className={classeSaisie}>
+              <option value="">Tous</option>
+              {Object.entries(LIBELLE_STATUT_ALERTE).map(([code, libelle]) => (
+                <option key={code} value={code}>
+                  {codeLibelle(code, libelle)}
+                </option>
+              ))}
+            </select>
+          </Champ>
+        }
+      />
       {liste.erreur && (
         <div className="mt-4">
           <Message genre="erreur">{liste.erreur}</Message>
@@ -126,26 +317,38 @@ export function EcranAlertes({ ids }: { ids: Identifiants }) {
       )}
       {liste.lignes && (
         <>
-          <p className="mb-3 mt-6 text-sm text-slate-600" role="status">
+          <p className="mb-3 mt-6 text-sm text-encre-doux" role="status">
             {pluriel(liste.lignes.length, 'alerte')}
+            {liste.lignes.length >= 200 && <span className="text-ambre-texte"> · limite de 200 atteinte, affinez les filtres</span>}
           </p>
           <Tableau
-            entetes={[
-              { libelle: 'Date (UTC)' },
-              { libelle: 'Conséquence' },
-              { libelle: 'Règle' },
-              { libelle: 'Cible' },
-              { libelle: 'Constat' },
-              { libelle: 'Transaction' },
-              { libelle: 'Statut' },
-            ]}
+            entetes={[...ENTETES_TRANSACTION, { libelle: 'Alerte' }, { libelle: 'Motif' }, { libelle: 'Référence' }]}
+            serre
             vide={liste.lignes.length === 0 ? 'Aucune alerte pour ces filtres.' : undefined}
-            largeurMin={1100}
+            largeurMin={1540}
           >
-            {liste.lignes.map((a) => (
-              <LigneAlerte key={a.numero} a={a} />
+            {pages.visibles.map((a) => (
+              <tr key={a.numero} className="align-top hover:bg-perle/70">
+                <CellulesTransaction t={a} date={a.dateHeure} referentiel={referentiel} />
+                <td className="py-3">
+                  <Pastille ton={TON_CONSEQUENCE[a.consequence]}>{LIBELLE_CONSEQUENCE[a.consequence]}</Pastille>
+                  <span className="mt-1.5 block text-xs text-encre-pale">{LIBELLE_STATUT_ALERTE[a.statut]}</span>
+                </td>
+                <td className="min-w-96 py-3">
+                  <CelluleMotif a={a} />
+                </td>
+                <CelluleReference reference={a.transaction}>
+                  {/* Inscription créée par un bannissement ; celle d'une partie déjà listée est dans le motif. */}
+                  {a.listeNoire && (a.consequence === 'BANNISSEMENT' || !lireMotif(a.motif)) && (
+                    <span className="mt-1 block text-xs text-encre-doux">
+                      Inscription n° <Identifiant valeur={a.listeNoire} />
+                    </span>
+                  )}
+                </CelluleReference>
+              </tr>
             ))}
           </Tableau>
+          {liste.lignes.length > 0 && <Pagination p={pages} libelle="alertes" />}
         </>
       )}
     </Carte>
@@ -153,33 +356,26 @@ export function EcranAlertes({ ids }: { ids: Identifiants }) {
 }
 
 /** Écran « Transactions signalées » : autorisées mais proches d'un plafond, ou ayant violé une règle ALERTER. */
-export function EcranSignalees({ ids, pays }: { ids: Identifiants; pays: Pays[] }) {
-  const [paysCode, setPaysCode] = useState('');
-  const liste = useListe((f: { paysCode?: string }) => listerSignalees(ids, f), {});
-  const devise = (code: string) => pays.find((p) => p.code === code)?.devise ?? '';
+export function EcranSignalees({ ids, referentiel }: { ids: Identifiants; referentiel: Referentiel }) {
+  const [saisie, setSaisie] = useState<Saisie>(SAISIE_VIDE);
+  const liste = useListe((f: FiltreTransaction) => listerSignalees(ids, f), {});
+  const pages = usePagination(liste.lignes);
 
   const afficher = (e: FormEvent) => {
     e.preventDefault();
-    void liste.charger({ paysCode: paysCode || undefined });
+    void liste.charger(versFiltre(saisie));
   };
 
   return (
-    <Carte>
-      <form onSubmit={afficher} className="grid gap-4 sm:grid-cols-[240px_auto] sm:items-end sm:justify-start" autoComplete="off">
-        <Champ libelle="Pays">
-          <select value={paysCode} onChange={(e) => setPaysCode(e.target.value)} className={classeSaisie}>
-            <option value="">Tous</option>
-            {pays.map((p) => (
-              <option key={p.code} value={p.code}>
-                {p.libelle}
-              </option>
-            ))}
-          </select>
-        </Champ>
-        <Bouton type="submit" chargement={liste.enCours}>
-          Afficher les transactions
-        </Bouton>
-      </form>
+    <Carte flush={Boolean(liste.lignes?.length)}>
+      <FiltresTransaction
+        saisie={saisie}
+        modifier={setSaisie}
+        referentiel={referentiel}
+        enCours={liste.enCours}
+        action="Afficher les transactions"
+        onSubmit={afficher}
+      />
       {liste.erreur && (
         <div className="mt-4">
           <Message genre="erreur">{liste.erreur}</Message>
@@ -187,39 +383,24 @@ export function EcranSignalees({ ids, pays }: { ids: Identifiants; pays: Pays[] 
       )}
       {liste.lignes && (
         <>
-          <p className="mb-3 mt-6 text-sm text-slate-600" role="status">
+          <p className="mb-3 mt-6 text-sm text-encre-doux" role="status">
             {liste.lignes.length} transaction{liste.lignes.length > 1 ? 's signalées' : ' signalée'}
+            {liste.lignes.length >= 200 && <span className="text-ambre-texte"> · limite de 200 atteinte, affinez les filtres</span>}
           </p>
           <Tableau
-            entetes={[
-              { libelle: 'Évaluée le (UTC)' },
-              { libelle: 'Référence' },
-              { libelle: 'Service' },
-              { libelle: 'Montant', nombre: true },
-              { libelle: 'Score', nombre: true },
-              { libelle: 'Exécution' },
-            ]}
-            vide={liste.lignes.length === 0 ? 'Aucune transaction signalée pour ce filtre.' : undefined}
-            largeurMin={760}
+            entetes={[...ENTETES_TRANSACTION, { libelle: 'Référence' }]}
+            serre
+            vide={liste.lignes.length === 0 ? 'Aucune transaction signalée pour ces filtres.' : undefined}
+            largeurMin={1000}
           >
-            {liste.lignes.map((t: TransactionSignalee) => (
-              <tr key={t.reference} className="hover:bg-marque-50/50">
-                <td className="whitespace-nowrap py-3 tabular-nums">{formatDateHeure(t.dateEvaluation)}</td>
-                <td className="py-3">
-                  <span className="block break-all font-mono text-xs">{t.reference}</span>
-                  <span className="block text-xs text-slate-600">{pays.find((p) => p.code === t.pays)?.libelle ?? t.pays}</span>
-                </td>
-                <td className="whitespace-nowrap py-3">{t.service}</td>
-                <td className="whitespace-nowrap py-3 text-right tabular-nums">{formatMontant(t.montant, devise(t.pays))}</td>
-                <td className="py-3 text-right font-semibold tabular-nums">{t.score}</td>
-                <td className="py-3">
-                  <Pastille ton={t.statutOperationnel === 'REUSSIE' ? 'succes' : t.statutOperationnel === 'EN_ATTENTE' ? 'info' : 'neutre'}>
-                    {LIBELLE_STATUT_OPERATIONNEL[t.statutOperationnel]}
-                  </Pastille>
-                </td>
+            {pages.visibles.map((t: TransactionSignalee) => (
+              <tr key={t.reference} className="align-top hover:bg-perle/70">
+                <CellulesTransaction t={t} date={t.dateEvaluation} referentiel={referentiel} />
+                <CelluleReference reference={t.reference} />
               </tr>
             ))}
           </Tableau>
+          {liste.lignes.length > 0 && <Pagination p={pages} libelle="transactions signalées" />}
         </>
       )}
     </Carte>

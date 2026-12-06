@@ -71,8 +71,8 @@ Application séparée dans `interface-admin/`, avec son propre `package.json`. `
 |---|---|---|
 | `next` | 16.4 | Construction de l'interface (App Router) et export statique (`output: 'export'`, `basePath: '/admin'`). En développement (`npm run dev:admin`, port 3001), relaie les appels `/aml/v1/*` vers l'API. |
 | `react`, `react-dom` | 19.3 | Les quatre écrans d'exploitation (`interface-admin/components/ecran-*.tsx`) : cumuls par période et par règle avec réinitialisation (aperçu, dialogue de confirmation, avant / après), alertes, transactions signalées, liste noire avec levée en deux étapes. |
-| `tailwindcss`, `@tailwindcss/postcss` | 4.3 | Styles ; thème inspiré de l'identité InTouch, avec le bleu `#2e52c7` (`interface-admin/app/globals.css`). |
-| `@fontsource-variable/hanken-grotesk`, `@fontsource/raleway` | 5.3 | Polices hébergées avec l'application : aucune requête vers Google Fonts, compatible avec la politique de sécurité du contenu (CSP) stricte de `/admin`. |
+| `tailwindcss`, `@tailwindcss/postcss` | 4.3 | Styles ; identité « back-office doux » : cartes blanches arrondies, violet, ambre, rouge (`interface-admin/app/globals.css`). |
+| Onest, police variable (fichiers `interface-admin/app/fonts/`, licence SIL OFL) | — | Polices hébergées avec l'application, sans paquet npm : aucune requête vers Google Fonts, compatible avec la politique de sécurité du contenu (CSP) stricte de `/admin`. |
 
 ## 6. Tests
 

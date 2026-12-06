@@ -17,13 +17,13 @@ import {
   type ResultatReinitialisation as Resultat,
   type TypeCible,
 } from '@/lib/api';
-import { LIBELLE_PERIODE, LIBELLE_TYPE_CIBLE, PERIODES, formatCible } from '@/lib/format';
+import { LIBELLE_PERIODE, LIBELLE_TYPE_CIBLE, PERIODES, codeLibelle, formatCible } from '@/lib/format';
 
 const TYPES: { valeur: TypeCible; aide: string }[] = [
   { valeur: 'TELEPHONE', aide: 'Ex. 0505998877 ou +2250505998877' },
   { valeur: 'AGENCE', aide: 'Ex. AG_TOTAL_01' },
   // Compteurs de partenaire tenus seulement si une règle active du pays cible les partenaires (AGENTS.md §12).
-  { valeur: 'PARTENAIRE', aide: "Ex. PART_TOTAL. Cumuls tenus seulement si une règle active du pays cible les partenaires." },
+  { valeur: 'PARTENAIRE', aide: 'Ex. PART_TOTAL' },
 ];
 
 type Retour = { genre: GenreMessage; texte: string } | null;
@@ -75,7 +75,7 @@ export function EcranCumuls({ ids, pays }: { ids: Identifiants; pays: Pays[] }) 
     try {
       const r = await reinitialiser(ids, portee, motif, false);
       setApercu({ portee, motif, resultat: r });
-      setReinit({ action: null, retour: r.compteurs.length > 0 ? { genre: 'info', texte: "Vérifiez l'aperçu avant / après, puis confirmez la réinitialisation." } : null });
+      setReinit({ action: null, retour: r.compteurs.length > 0 ? { genre: 'info', texte: "Vérifiez l'aperçu, puis confirmez." } : null });
     } catch (err) {
       setReinit({ action: null, retour: { genre: 'erreur', texte: texteErreur(err) } });
     }
@@ -97,9 +97,9 @@ export function EcranCumuls({ ids, pays }: { ids: Identifiants; pays: Pays[] }) 
         retour: decalage
           ? {
               genre: 'avertissement',
-              texte: `Réinitialisation enregistrée au nom de ${ids.utilisateur}. Les compteurs réinitialisés diffèrent de l'aperçu (changement d'heure ou de jour, ou nouveaux compteurs) : le tableau ci-dessous est la trace exacte.`,
+              texte: `Réinitialisation enregistrée, mais différente de l'aperçu (changement de tranche) : le tableau ci-dessous fait foi.`,
             }
-          : { genre: 'succes', texte: `Réinitialisation enregistrée au nom de ${ids.utilisateur}.` },
+          : { genre: 'succes', texte: 'Réinitialisation enregistrée.' },
       });
       setCumuls(await consulterCumuls(ids, cibleConsultee));
     } catch (err) {
@@ -114,26 +114,26 @@ export function EcranCumuls({ ids, pays }: { ids: Identifiants; pays: Pays[] }) 
   const affiche = apercu?.resultat ?? resultat;
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[320px_1fr]">
-      <div className="lg:sticky lg:top-32 lg:self-start">
-        <Carte titre="Cible" sousTitre="Pays, type de cible et valeur.">
-          <form onSubmit={consulter} className="space-y-4" autoComplete="off">
+    <div className="grid gap-6 min-[1400px]:grid-cols-[320px_1fr]">
+      <div className="min-[1400px]:sticky min-[1400px]:top-8 min-[1400px]:self-start">
+        <Carte titre="Cible">
+          <form onSubmit={consulter} className="grid gap-4 md:max-[1399px]:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,1fr)] md:max-[1399px]:items-start" autoComplete="off">
             <Champ libelle="Pays">
               <select required value={paysCode} onChange={(e) => setPaysCode(e.target.value)} className={classeSaisie}>
                 {pays.map((p) => (
                   <option key={p.code} value={p.code}>
-                    {p.libelle} ({p.devise})
+                    {codeLibelle(p.code, p.libelle)}
                   </option>
                 ))}
               </select>
             </Champ>
             <fieldset>
               <legend className="mb-1.5 text-sm font-semibold">Type de cible</legend>
-              <div className="grid grid-cols-3 gap-1 rounded-xl bg-marque-50 p-1">
+              <div className="grid grid-cols-3 gap-1 rounded-full bg-piste p-1">
                 {TYPES.map((t) => (
                   <label
                     key={t.valeur}
-                    className="cursor-pointer rounded-lg px-2 py-2 text-center text-sm font-semibold text-slate-600 transition hover:text-marque-700 has-[:checked]:bg-white has-[:checked]:text-marque-700 has-[:checked]:shadow-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-marque-300"
+                    className="cursor-pointer rounded-full px-2 py-1.5 text-center text-sm font-medium text-encre-doux transition hover:text-encre has-[:checked]:bg-white has-[:checked]:text-violet-700 has-[:checked]:shadow-[0_1px_3px_rgba(24,24,27,0.12)] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-violet-600"
                   >
                     <input type="radio" name="type-cible" className="sr-only" checked={typeCible === t.valeur} onChange={() => setTypeCible(t.valeur)} />
                     {LIBELLE_TYPE_CIBLE[t.valeur]}
@@ -144,10 +144,14 @@ export function EcranCumuls({ ids, pays }: { ids: Identifiants; pays: Pays[] }) 
             <Champ libelle="Valeur" aide={aide}>
               <input type="text" required maxLength={30} spellCheck={false} value={valeur} onChange={(e) => setValeur(e.target.value)} className={classeSaisie} />
             </Champ>
-            <Bouton type="submit" className="w-full" chargement={consultation.enCours}>
+            <Bouton type="submit" className="w-full md:max-[1399px]:col-span-3 md:max-[1399px]:w-auto md:max-[1399px]:justify-self-start" chargement={consultation.enCours}>
               Consulter les cumuls
             </Bouton>
-            {consultation.retour && <Message genre={consultation.retour.genre}>{consultation.retour.texte}</Message>}
+            {consultation.retour && (
+              <div className="md:max-[1399px]:col-span-3">
+                <Message genre={consultation.retour.genre}>{consultation.retour.texte}</Message>
+              </div>
+            )}
           </form>
         </Carte>
       </div>
@@ -155,16 +159,17 @@ export function EcranCumuls({ ids, pays }: { ids: Identifiants; pays: Pays[] }) 
       <div className="min-w-0 space-y-6">
         {!cumuls && (
           <EtatVide titre="Aucune cible consultée">
-            Choisissez un pays et une cible : les cumuls de l'heure, du jour, de la semaine et du mois en cours s'afficheront ici.
+            Choisissez une cible pour voir ses cumuls.
           </EtatVide>
         )}
 
-        {cumuls && <Cumuls cumuls={cumuls} />}
+        {/* Nouvelle cible : les périodes sans plafond sont de nouveau repliées. */}
+        {cumuls && <Cumuls key={`${cumuls.pays} ${cumuls.cible}`} cumuls={cumuls} />}
 
         {cumuls && cibleConsultee && (
-          <Carte titre="Réinitialisation" sousTitre={`${formatCible(cumuls.cible)} · ${cumuls.pays}`} accent="danger">
-            <p className="mb-5 max-w-prose text-sm text-slate-600">
-              Réservée aux erreurs avérées : elle lève un plafond. Un motif, un aperçu et une confirmation sont exigés ; l'auteur est enregistré sur chaque compteur.
+          <Carte titre="Réinitialisation" sousTitre={`${formatCible(cumuls.cible)} · ${cumuls.pays}`}>
+            <p className="mb-5 max-w-prose text-sm text-encre-doux">
+              Réservée aux erreurs avérées. Motif, aperçu et confirmation exigés.
             </p>
             <form onSubmit={voirApercu} className="grid gap-4 md:grid-cols-[220px_1fr]" autoComplete="off">
               <Champ libelle="Période">

@@ -1,6 +1,6 @@
 /**
  * Appels à l'API AML (mêmes routes que les plateformes, docs/api.md chap. V), uniquement des routes existantes :
- *   GET  /aml/v1/pays
+ *   GET  /aml/v1/pays, /aml/v1/services, /aml/v1/partenaires (listes « code (libellé) » des filtres)
  *   GET  /aml/v1/accumulations/cumuls
  *   POST /aml/v1/accumulations/reinitialisation
  *   GET  /aml/v1/alertes
@@ -25,6 +25,24 @@ export interface Pays {
   code: string;
   libelle: string;
   devise: string;
+}
+
+export interface ServiceRef {
+  code: string;
+  libelle: string;
+  type: 'PAYIN' | 'PAYOUT';
+}
+
+export interface PartenaireRef {
+  code: string;
+  libelle: string;
+}
+
+/** Référentiel chargé à la connexion : pays, services et partenaires réseau actifs. */
+export interface Referentiel {
+  pays: Pays[];
+  services: ServiceRef[];
+  partenaires: PartenaireRef[];
 }
 
 export interface CumulsCible {
@@ -53,8 +71,40 @@ export interface ResultatReinitialisation {
 }
 
 export type StatutAlerte = 'NOUVELLE' | 'EN_COURS' | 'TRAITEE' | 'CLASSEE';
+export type StatutOperationnel = 'EN_ATTENTE' | 'REUSSIE' | 'ECHOUEE' | 'ANNULEE';
 
-export interface Alerte {
+/** Données de la transaction reprises dans les listes de suivi (colonnes du back-office). */
+export interface DonneesTransaction {
+  pays: string;
+  libellePays: string;
+  service: string;
+  libelleService: string;
+  montant: number;
+  numeroOrigine: string | null;
+  numeroDestination: string | null;
+  agence: string | null;
+  nomAgence: string | null;
+  partenaire: string | null;
+  libellePartenaire: string | null;
+  statutOperationnel: StatutOperationnel;
+  verdict: 'AUTORISEE' | 'BLOQUEE';
+  score: number;
+}
+
+/** Filtres de la transaction : date de transaction (jours UTC, bornes incluses), état, pays, agence, service, réseau, destinataire. */
+export interface FiltreTransaction {
+  dateDebut?: string;
+  dateFin?: string;
+  etat?: StatutOperationnel;
+  paysCode?: string;
+  agence?: string;
+  serviceCode?: string;
+  partenaireCode?: string;
+  /** Numéro de destination, sinon d'origine. */
+  destinataire?: string;
+}
+
+export interface Alerte extends DonneesTransaction {
   numero: string;
   dateHeure: string;
   consequence: 'ALERTE' | 'BLOCAGE' | 'BANNISSEMENT';
@@ -65,14 +115,9 @@ export interface Alerte {
   listeNoire: string | null;
 }
 
-export interface TransactionSignalee {
+export interface TransactionSignalee extends DonneesTransaction {
   reference: string;
   dateEvaluation: string;
-  pays: string;
-  service: string;
-  montant: number;
-  score: number;
-  statutOperationnel: 'EN_ATTENTE' | 'REUSSIE' | 'ECHOUEE' | 'ANNULEE';
 }
 
 export type StatutInscription = 'ACTIVE' | 'LEVEE_DEMANDEE' | 'LEVEE';
@@ -114,7 +159,7 @@ async function appeler<T>(ids: Identifiants, methode: 'GET' | 'POST', route: str
   try {
     reponse = await fetch(route, { method: methode, headers: entetes, body: corps ? JSON.stringify(corps) : undefined, cache: 'no-store' });
   } catch {
-    throw new ErreurApi(0, "API injoignable : vérifiez que le module AML est démarré.");
+    throw new ErreurApi(0, 'API injoignable : vérifiez que le module AML est démarré.');
   }
   const donnees: unknown = await reponse.json().catch(() => null);
   if (!reponse.ok) throw new ErreurApi(reponse.status, messageErreur(reponse.status, donnees));
@@ -124,15 +169,29 @@ async function appeler<T>(ids: Identifiants, methode: 'GET' | 'POST', route: str
 function messageErreur(status: number, donnees: unknown): string {
   if (status === 401) return "Clé d'API absente ou invalide.";
   const message = (donnees as { message?: unknown } | null)?.message;
-  const details = ([] as unknown[]).concat(message ?? []).map((m) =>
-    typeof m === 'string' ? m : (m as { message?: string; path?: string[] })?.message
-      ? `${((m as { path?: string[] }).path ?? []).join('.')} : ${(m as { message: string }).message}`
-      : JSON.stringify(m),
-  );
+  const details = ([] as unknown[])
+    .concat(message ?? [])
+    .map((m) =>
+      typeof m === 'string'
+        ? m
+        : (m as { message?: string; path?: string[] })?.message
+          ? `${((m as { path?: string[] }).path ?? []).join('.')} : ${(m as { message: string }).message}`
+          : JSON.stringify(m),
+    );
   return details.length > 0 ? details.join(' ; ') : `Erreur ${status}`;
 }
 
 export const listerPays = (ids: Identifiants) => appeler<Pays[]>({ cle: ids.cle, utilisateur: '' }, 'GET', '/aml/v1/pays');
+
+export const chargerReferentiel = async (ids: Identifiants): Promise<Referentiel> => {
+  const sans = { cle: ids.cle, utilisateur: '' };
+  const [pays, services, partenaires] = await Promise.all([
+    listerPays(ids),
+    appeler<ServiceRef[]>(sans, 'GET', '/aml/v1/services'),
+    appeler<PartenaireRef[]>(sans, 'GET', '/aml/v1/partenaires'),
+  ]);
+  return { pays, services, partenaires };
+};
 
 export const consulterCumuls = (ids: Identifiants, cible: Omit<Portee, 'periode'>) =>
   appeler<CumulsCible>(
@@ -149,15 +208,15 @@ export const reinitialiser = (ids: Identifiants, portee: Portee, motif: string, 
   });
 
 /** Filtres facultatifs : seuls les filtres renseignés sont envoyés. */
-const requete = (filtres: Record<string, string | undefined>) => {
-  const p = new URLSearchParams(Object.entries(filtres).filter((e): e is [string, string] => Boolean(e[1])));
+const requete = (filtres: object) => {
+  const p = new URLSearchParams(Object.entries(filtres).filter((e): e is [string, string] => typeof e[1] === 'string' && e[1] !== ''));
   return p.size > 0 ? `?${p}` : '';
 };
 
-export const listerAlertes = (ids: Identifiants, filtre: { statut?: StatutAlerte; agence?: string }) =>
+export const listerAlertes = (ids: Identifiants, filtre: FiltreTransaction & { statut?: StatutAlerte }) =>
   appeler<Alerte[]>(ids, 'GET', `/aml/v1/alertes${requete(filtre)}`);
 
-export const listerSignalees = (ids: Identifiants, filtre: { paysCode?: string }) =>
+export const listerSignalees = (ids: Identifiants, filtre: FiltreTransaction) =>
   appeler<TransactionSignalee[]>(ids, 'GET', `/aml/v1/transactions-signalees${requete(filtre)}`);
 
 export const listerListeNoire = (ids: Identifiants, filtre: { statut?: StatutInscription; typeCible?: TypeCibleInscription }) =>

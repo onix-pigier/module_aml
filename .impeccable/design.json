@@ -1,0 +1,660 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-06T12:32:48+00:00",
+  "title": "Design System: Module AML — Exploitation",
+  "extensions": {
+    "colorMeta": {
+      "violet-50": {
+        "role": "primary",
+        "displayName": "Violet brume",
+        "canonical": "#f5f0ff",
+        "tonalRamp": [
+          "#2e1065",
+          "#4c1d95",
+          "#5b21b6",
+          "#6d28d9",
+          "#7c3aed",
+          "#9056f5",
+          "#d9c7ff",
+          "#f5f0ff"
+        ]
+      },
+      "violet-100": {
+        "role": "primary",
+        "displayName": "Violet halo",
+        "canonical": "#ece2ff",
+        "tonalRamp": [
+          "#2e1065",
+          "#4c1d95",
+          "#5b21b6",
+          "#6d28d9",
+          "#7c3aed",
+          "#9056f5",
+          "#d9c7ff",
+          "#f5f0ff"
+        ]
+      },
+      "violet-200": {
+        "role": "primary",
+        "displayName": "Violet lisière",
+        "canonical": "#d9c7ff",
+        "tonalRamp": [
+          "#2e1065",
+          "#4c1d95",
+          "#5b21b6",
+          "#6d28d9",
+          "#7c3aed",
+          "#9056f5",
+          "#d9c7ff",
+          "#f5f0ff"
+        ]
+      },
+      "violet-500": {
+        "role": "primary",
+        "displayName": "Violet clair",
+        "canonical": "#9056f5",
+        "tonalRamp": [
+          "#2e1065",
+          "#4c1d95",
+          "#5b21b6",
+          "#6d28d9",
+          "#7c3aed",
+          "#9056f5",
+          "#d9c7ff",
+          "#f5f0ff"
+        ]
+      },
+      "violet-600": {
+        "role": "primary",
+        "displayName": "Violet d'action",
+        "canonical": "#7c3aed",
+        "tonalRamp": [
+          "#2e1065",
+          "#4c1d95",
+          "#5b21b6",
+          "#6d28d9",
+          "#7c3aed",
+          "#9056f5",
+          "#d9c7ff",
+          "#f5f0ff"
+        ]
+      },
+      "violet-700": {
+        "role": "primary",
+        "displayName": "Violet appuyé",
+        "canonical": "#6d28d9",
+        "tonalRamp": [
+          "#2e1065",
+          "#4c1d95",
+          "#5b21b6",
+          "#6d28d9",
+          "#7c3aed",
+          "#9056f5",
+          "#d9c7ff",
+          "#f5f0ff"
+        ]
+      },
+      "violet-800": {
+        "role": "primary",
+        "displayName": "Violet profond",
+        "canonical": "#5b21b6",
+        "tonalRamp": [
+          "#2e1065",
+          "#4c1d95",
+          "#5b21b6",
+          "#6d28d9",
+          "#7c3aed",
+          "#9056f5",
+          "#d9c7ff",
+          "#f5f0ff"
+        ]
+      },
+      "ambre": {
+        "role": "secondary",
+        "displayName": "Ambre de vigilance",
+        "canonical": "#f5a524",
+        "tonalRamp": [
+          "#3f2c0d",
+          "#6e4b11",
+          "#a16a12",
+          "#d78a0e",
+          "#efa938",
+          "#edc482",
+          "#f2e1c4",
+          "#faf4eb"
+        ]
+      },
+      "ambre-50": {
+        "role": "secondary",
+        "displayName": "Ambre pâle",
+        "canonical": "#fff6e5",
+        "tonalRamp": [
+          "#422f0b",
+          "#734f0d",
+          "#a8710b",
+          "#e19505",
+          "#f8b330",
+          "#f2ca7d",
+          "#f5e3c2",
+          "#faf5ea"
+        ]
+      },
+      "ambre-texte": {
+        "role": "secondary",
+        "displayName": "Ambre texte",
+        "canonical": "#93500a",
+        "tonalRamp": [
+          "#3e270e",
+          "#6c4113",
+          "#9e5b15",
+          "#d37513",
+          "#eb963c",
+          "#ebb984",
+          "#f1dcc5",
+          "#f9f2eb"
+        ]
+      },
+      "danger": {
+        "role": "tertiary",
+        "displayName": "Rouge de blocage",
+        "canonical": "#d92d20",
+        "tonalRamp": [
+          "#3b1512",
+          "#661f1a",
+          "#94271f",
+          "#c52c21",
+          "#de5449",
+          "#e3928c",
+          "#eecbc8",
+          "#f8edec"
+        ]
+      },
+      "danger-fonce": {
+        "role": "tertiary",
+        "displayName": "Rouge appuyé",
+        "canonical": "#b42318",
+        "tonalRamp": [
+          "#3b1411",
+          "#671e19",
+          "#95261d",
+          "#c72a1f",
+          "#e15247",
+          "#e5918b",
+          "#efcbc8",
+          "#f8edec"
+        ]
+      },
+      "danger-50": {
+        "role": "tertiary",
+        "displayName": "Rouge pâle",
+        "canonical": "#fef3f2",
+        "tonalRamp": [
+          "#3e130f",
+          "#6b1b14",
+          "#9d2116",
+          "#d12414",
+          "#ea4c3e",
+          "#ea8e85",
+          "#f1c9c6",
+          "#f9eceb"
+        ]
+      },
+      "succes": {
+        "role": "tertiary",
+        "displayName": "Vert de réussite",
+        "canonical": "#067647",
+        "tonalRamp": [
+          "#0d3f2a",
+          "#126e47",
+          "#12a065",
+          "#0fd683",
+          "#39eea2",
+          "#82edc0",
+          "#c4f2df",
+          "#ebfaf3"
+        ]
+      },
+      "succes-point": {
+        "role": "tertiary",
+        "displayName": "Vert point",
+        "canonical": "#17b26a",
+        "tonalRamp": [
+          "#113b28",
+          "#186743",
+          "#1d965e",
+          "#1ec879",
+          "#47e199",
+          "#8ae5bb",
+          "#c8efdd",
+          "#ecf9f3"
+        ]
+      },
+      "succes-50": {
+        "role": "tertiary",
+        "displayName": "Vert pâle",
+        "canonical": "#ecfdf3",
+        "tonalRamp": [
+          "#103d22",
+          "#166938",
+          "#1a994e",
+          "#1acc63",
+          "#43e586",
+          "#88e7af",
+          "#c7f0d8",
+          "#ecf9f1"
+        ]
+      },
+      "info": {
+        "role": "tertiary",
+        "displayName": "Bleu d'attente",
+        "canonical": "#175cd3",
+        "tonalRamp": [
+          "#10203c",
+          "#173569",
+          "#1a4898",
+          "#1a5bcb",
+          "#437ee4",
+          "#88abe7",
+          "#c7d6f0",
+          "#ecf1f9"
+        ]
+      },
+      "info-50": {
+        "role": "tertiary",
+        "displayName": "Bleu pâle",
+        "canonical": "#eff8ff",
+        "tonalRamp": [
+          "#0b2a42",
+          "#0d4673",
+          "#0b63a8",
+          "#0581e1",
+          "#30a0f8",
+          "#7dbff2",
+          "#c2def5",
+          "#eaf3fa"
+        ]
+      },
+      "perle": {
+        "role": "neutral",
+        "displayName": "Gris perle",
+        "canonical": "#f6f6f8",
+        "tonalRamp": [
+          "#23232a",
+          "#393946",
+          "#4f4f63",
+          "#656581",
+          "#8787a0",
+          "#b0b0bf",
+          "#d8d8de",
+          "#f1f1f3"
+        ]
+      },
+      "piste": {
+        "role": "neutral",
+        "displayName": "Piste",
+        "canonical": "#eeeef2",
+        "tonalRamp": [
+          "#23232a",
+          "#393947",
+          "#4f4f64",
+          "#646481",
+          "#8787a1",
+          "#b0b0bf",
+          "#d8d8df",
+          "#f1f1f3"
+        ]
+      },
+      "filet": {
+        "role": "neutral",
+        "displayName": "Filet",
+        "canonical": "#ebebef",
+        "tonalRamp": [
+          "#232329",
+          "#3a3a45",
+          "#515162",
+          "#67677f",
+          "#89899f",
+          "#b1b1be",
+          "#d8d8de",
+          "#f1f1f3"
+        ]
+      },
+      "bord": {
+        "role": "neutral",
+        "displayName": "Bord",
+        "canonical": "#e2e2e8",
+        "tonalRamp": [
+          "#232329",
+          "#3a3a46",
+          "#505062",
+          "#66667f",
+          "#88889f",
+          "#b1b1be",
+          "#d8d8de",
+          "#f1f1f3"
+        ]
+      },
+      "trait": {
+        "role": "neutral",
+        "displayName": "Trait",
+        "canonical": "#8f8f9c",
+        "tonalRamp": [
+          "#252528",
+          "#3d3d43",
+          "#54545e",
+          "#6c6c7a",
+          "#8e8e9a",
+          "#b4b4bb",
+          "#dadadd",
+          "#f2f2f3"
+        ]
+      },
+      "encre": {
+        "role": "neutral",
+        "displayName": "Encre",
+        "canonical": "#18181b",
+        "tonalRamp": [
+          "#252528",
+          "#3d3d43",
+          "#55555e",
+          "#6c6c79",
+          "#8e8e9a",
+          "#b4b4bb",
+          "#dadadd",
+          "#f2f2f3"
+        ]
+      },
+      "encre-doux": {
+        "role": "neutral",
+        "displayName": "Encre douce",
+        "canonical": "#52525b",
+        "tonalRamp": [
+          "#252528",
+          "#3d3d42",
+          "#55555d",
+          "#6d6d78",
+          "#8f8f99",
+          "#b5b5bb",
+          "#dadadd",
+          "#f2f2f3"
+        ]
+      },
+      "encre-pale": {
+        "role": "neutral",
+        "displayName": "Encre pâle",
+        "canonical": "#6b6b76",
+        "tonalRamp": [
+          "#252528",
+          "#3d3d42",
+          "#55555d",
+          "#6d6d78",
+          "#8f8f99",
+          "#b5b5ba",
+          "#dadadd",
+          "#f2f2f3"
+        ]
+      },
+      "blanc": {
+        "role": "neutral",
+        "displayName": "Blanc carte",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#262626",
+          "#404040",
+          "#595959",
+          "#737373",
+          "#949494",
+          "#b8b8b8",
+          "#dbdbdb",
+          "#f2f2f2"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Titre d'écran",
+        "purpose": "Titre de chaque écran, suivi d'une phrase en encre douce."
+      },
+      "title": {
+        "displayName": "Titre de carte",
+        "purpose": "En-tête des cartes."
+      },
+      "title-dialog": {
+        "displayName": "Titre de dialogue",
+        "purpose": "Titre des dialogues de confirmation."
+      },
+      "body": {
+        "displayName": "Texte",
+        "purpose": "Contenu, cellules, champs, boutons ; chiffres tabulaires dans les tableaux."
+      },
+      "label": {
+        "displayName": "Libellé",
+        "purpose": "En-têtes de colonnes, aides, pastilles, heures."
+      },
+      "code": {
+        "displayName": "Code",
+        "purpose": "Codes métier, références, identifiants tronqués ; jamais en titre."
+      }
+    },
+    "shadows": [
+      {
+        "name": "carte",
+        "value": "0 1px 2px rgba(24,24,27,0.05)",
+        "purpose": "Toutes les cartes de contenu."
+      },
+      {
+        "name": "bouton-principal",
+        "value": "0 1px 2px rgba(91,33,182,0.25)",
+        "purpose": "Ancrage du bouton violet."
+      },
+      {
+        "name": "bouton-danger",
+        "value": "0 1px 2px rgba(180,35,24,0.25)",
+        "purpose": "Ancrage du bouton rouge."
+      },
+      {
+        "name": "segment-coche",
+        "value": "0 1px 3px rgba(24,24,27,0.12)",
+        "purpose": "Option cochée du sélecteur segmenté."
+      },
+      {
+        "name": "identification",
+        "value": "0 12px 32px -12px rgba(24,24,27,0.12)",
+        "purpose": "Carte d'identification."
+      },
+      {
+        "name": "dialogue",
+        "value": "0 24px 48px -12px rgba(24,24,27,0.28)",
+        "purpose": "Dialogue modal, sur voile encre à 40 %."
+      },
+      {
+        "name": "focus",
+        "value": "outline: 2px solid #7c3aed; outline-offset: 2px",
+        "purpose": "Focus clavier de tout élément ; champs : bord violet et halo 4px #ece2ff."
+      }
+    ],
+    "motion": [
+      {
+        "name": "entree-ecran",
+        "value": "280ms cubic-bezier(0.16, 1, 0.3, 1), translateY(6px) et opacité depuis 0",
+        "purpose": "Seul mouvement : l'écran affiché entre en glissant ; aucun sous prefers-reduced-motion."
+      },
+      {
+        "name": "transition-etat",
+        "value": "150ms (transition par défaut de Tailwind)",
+        "purpose": "Survol et focus des boutons, entrées et champs."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px",
+        "note": "barre latérale à gauche ; bande haute en dessous"
+      },
+      {
+        "name": "cumuls-large",
+        "value": "1400px"
+      },
+      {
+        "name": "contenu-max",
+        "value": "1680px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Bouton principal",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Pilule violette : l'action principale d'une zone (Afficher, Consulter, Se connecter).",
+      "html": "<button class=\"ds-btn-primaire\">Afficher les transactions</button>",
+      "css": ".ds-btn-primaire { display:inline-flex; align-items:center; justify-content:center; height:40px; padding:0 20px; border:none; border-radius:9999px; background:var(--color-violet-600, #7c3aed); color:#fff; font:600 14px/20px Onest, ui-sans-serif, system-ui, sans-serif; box-shadow:0 1px 2px rgba(91,33,182,0.25); cursor:pointer; transition:background .15s; } .ds-btn-primaire:hover { background:var(--color-violet-700, #6d28d9); } .ds-btn-primaire:focus-visible { outline:2px solid var(--color-violet-600, #7c3aed); outline-offset:2px; } .ds-btn-primaire:disabled { background:var(--color-piste, #eeeef2); color:var(--color-encre-pale, #6b6b76); box-shadow:none; cursor:not-allowed; }"
+    },
+    {
+      "name": "Bouton secondaire",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Pilule blanche à contour trait : action d'appoint, pagination.",
+      "html": "<button class=\"ds-btn-secondaire\">Précédent</button>",
+      "css": ".ds-btn-secondaire { display:inline-flex; align-items:center; height:40px; padding:0 20px; border:none; border-radius:9999px; background:#fff; color:var(--color-encre, #18181b); box-shadow:inset 0 0 0 1px var(--color-trait, #8f8f9c); font:600 14px/20px Onest, ui-sans-serif, system-ui, sans-serif; cursor:pointer; transition:background .15s; } .ds-btn-secondaire:hover { background:var(--color-perle, #f6f6f8); } .ds-btn-secondaire:focus-visible { outline:2px solid var(--color-violet-600, #7c3aed); outline-offset:2px; }"
+    },
+    {
+      "name": "Bouton irréversible",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Pilule rouge : confirme une action qu'on ne peut pas défaire (réinitialisation, validation de levée).",
+      "html": "<button class=\"ds-btn-danger\">Réinitialiser</button>",
+      "css": ".ds-btn-danger { display:inline-flex; align-items:center; height:40px; padding:0 20px; border:none; border-radius:9999px; background:var(--color-danger, #d92d20); color:#fff; font:600 14px/20px Onest, ui-sans-serif, system-ui, sans-serif; box-shadow:0 1px 2px rgba(180,35,24,0.25); cursor:pointer; transition:background .15s; } .ds-btn-danger:hover { background:var(--color-danger-fonce, #b42318); } .ds-btn-danger:focus-visible { outline:2px solid var(--color-violet-600, #7c3aed); outline-offset:2px; }"
+    },
+    {
+      "name": "Bouton discret",
+      "kind": "button",
+      "refersTo": "button-discret",
+      "description": "Texte violet sans fond : Effacer les filtres, Afficher la clé.",
+      "html": "<button class=\"ds-btn-discret\">Effacer les filtres</button>",
+      "css": ".ds-btn-discret { height:40px; padding:0 12px; border:none; border-radius:9999px; background:transparent; color:var(--color-violet-700, #6d28d9); font:600 14px/20px Onest, ui-sans-serif, system-ui, sans-serif; cursor:pointer; transition:background .15s; } .ds-btn-discret:hover { background:var(--color-violet-50, #f5f0ff); } .ds-btn-discret:focus-visible { outline:2px solid var(--color-violet-600, #7c3aed); outline-offset:2px; }"
+    },
+    {
+      "name": "Champ",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Champ rayon 10 px, bord trait, halo violet au focus ; libellé au-dessus, aide dessous.",
+      "html": "<label class=\"ds-champ\"><span class=\"ds-champ-libelle\">Destinataire</span><input class=\"ds-saisie\" placeholder=\"Ex. +2250505998877\"><span class=\"ds-champ-aide\">Numéro national : choisir le pays.</span></label>",
+      "css": ".ds-champ { display:block; max-width:280px; font-family:Onest, ui-sans-serif, system-ui, sans-serif; } .ds-champ-libelle { display:block; margin-bottom:6px; font:500 14px/20px inherit; color:var(--color-encre, #18181b); } .ds-saisie { width:100%; min-height:40px; padding:8px 12px; border:1px solid var(--color-trait, #8f8f9c); border-radius:10px; background:#fff; color:var(--color-encre, #18181b); font:400 14px/20px Onest, ui-sans-serif, system-ui, sans-serif; outline:none; transition:border-color .15s, box-shadow .15s; } .ds-saisie::placeholder { color:var(--color-encre-pale, #6b6b76); } .ds-saisie:focus { border-color:var(--color-violet-600, #7c3aed); box-shadow:0 0 0 4px var(--color-violet-100, #ece2ff); } .ds-champ-aide { display:block; margin-top:4px; font-size:12px; line-height:16px; color:var(--color-encre-pale, #6b6b76); }"
+    },
+    {
+      "name": "Navigation latérale",
+      "kind": "nav",
+      "refersTo": "nav-item",
+      "description": "Barre blanche de 248 px : entrées icône + libellé, active en pilule teintée violet.",
+      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-item\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 20h16\"/><path d=\"M3.5 5h17\" stroke-dasharray=\"2 2.5\"/><path d=\"M7 20v-5M12 20v-9M17 20V5\"/></svg>Cumuls</a><a class=\"ds-nav-item\" aria-current=\"page\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M10.3 4.2 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0Z\"/><path d=\"M12 9.5v4\"/><path d=\"M12 17h.01\"/></svg>Alertes</a></nav>",
+      "css": ".ds-nav { width:248px; padding:12px; background:#fff; border-right:1px solid var(--color-bord, #e2e2e8); display:flex; flex-direction:column; gap:4px; font-family:Onest, ui-sans-serif, system-ui, sans-serif; } .ds-nav-item { display:flex; align-items:center; gap:12px; height:40px; padding:0 12px; border-radius:10px; color:var(--color-encre-doux, #52525b); font-size:14px; font-weight:500; cursor:pointer; text-decoration:none; transition:background .15s, color .15s; } .ds-nav-item svg { width:20px; height:20px; flex-shrink:0; } .ds-nav-item:hover { background:var(--color-perle, #f6f6f8); color:var(--color-encre, #18181b); } .ds-nav-item[aria-current=page] { background:var(--color-violet-50, #f5f0ff); color:var(--color-violet-700, #6d28d9); } .ds-nav-item:focus-visible { outline:2px solid var(--color-violet-600, #7c3aed); outline-offset:2px; }"
+    },
+    {
+      "name": "Pastilles d'état",
+      "kind": "chip",
+      "refersTo": "pill-succes",
+      "description": "Pilule à point coloré, une couleur fixe par état.",
+      "html": "<span class=\"ds-pastille ds-succes\"><i></i>Réussie</span> <span class=\"ds-pastille ds-info\"><i></i>En attente</span> <span class=\"ds-pastille ds-danger\"><i></i>Bloquée</span> <span class=\"ds-pastille ds-avert\"><i></i>Alerte</span> <span class=\"ds-pastille ds-encre\"><i></i>Bannissement</span> <span class=\"ds-pastille ds-neutre\"><i></i>Annulée</span>",
+      "css": ".ds-pastille { display:inline-flex; align-items:center; gap:6px; padding:2px 8px; border-radius:9999px; font:500 12px/20px Onest, ui-sans-serif, system-ui, sans-serif; white-space:nowrap; } .ds-pastille i { width:6px; height:6px; border-radius:9999px; } .ds-succes { background:var(--color-succes-50, #ecfdf3); color:var(--color-succes, #067647); } .ds-succes i { background:var(--color-succes-point, #17b26a); } .ds-info { background:var(--color-info-50, #eff8ff); color:var(--color-info, #175cd3); } .ds-info i { background:var(--color-info, #175cd3); } .ds-danger { background:var(--color-danger-50, #fef3f2); color:var(--color-danger-fonce, #b42318); } .ds-danger i { background:var(--color-danger, #d92d20); } .ds-avert { background:var(--color-ambre-50, #fff6e5); color:var(--color-ambre-texte, #93500a); } .ds-avert i { background:var(--color-ambre, #f5a524); } .ds-encre { background:var(--color-encre, #18181b); color:#fff; } .ds-encre i { background:#fff; } .ds-neutre { background:var(--color-piste, #eeeef2); color:var(--color-encre-doux, #52525b); } .ds-neutre i { background:var(--color-encre-pale, #6b6b76); }"
+    },
+    {
+      "name": "Carte",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Carte blanche rayon 14 px, en-tête séparé par un filet.",
+      "html": "<section class=\"ds-carte\"><header><h2>Cumuls par période</h2><p>Tranches en cours, réservations comprises.</p></header><div class=\"ds-carte-corps\">Contenu</div></section>",
+      "css": ".ds-carte { max-width:420px; overflow:hidden; background:#fff; border:1px solid var(--color-bord, #e2e2e8); border-radius:14px; box-shadow:0 1px 2px rgba(24,24,27,0.05); font-family:Onest, ui-sans-serif, system-ui, sans-serif; } .ds-carte header { padding:16px 24px; border-bottom:1px solid var(--color-filet, #ebebef); } .ds-carte h2 { margin:0; font-size:16px; line-height:24px; font-weight:600; color:var(--color-encre, #18181b); } .ds-carte header p { margin:2px 0 0; font-size:14px; color:var(--color-encre-doux, #52525b); } .ds-carte-corps { padding:20px 24px; font-size:14px; color:var(--color-encre, #18181b); }"
+    },
+    {
+      "name": "Jauge de plafond",
+      "kind": "custom",
+      "description": "Rail pilule avec repère au plafond ; violet, ambre dès 80 %, part rouge au-delà de 100 %.",
+      "html": "<div class=\"ds-jauge\"><span>86 %</span><div class=\"ds-rail\"><div class=\"ds-rempli\" style=\"width:68.8%\"></div><div class=\"ds-repere\"></div></div></div>",
+      "css": ".ds-jauge { display:flex; align-items:center; gap:12px; width:240px; font:600 14px/20px Onest, ui-sans-serif, system-ui, sans-serif; font-variant-numeric:tabular-nums; color:var(--color-encre, #18181b); } .ds-jauge > span { width:48px; text-align:right; } .ds-rail { position:relative; flex:1; height:8px; border-radius:9999px; background:var(--color-piste, #eeeef2); } .ds-rempli { position:absolute; inset:0 auto 0 0; border-radius:9999px; background:var(--color-ambre, #f5a524); } .ds-repere { position:absolute; top:-4px; bottom:-4px; left:80%; width:2px; border-radius:9999px; background:var(--color-encre, #18181b); }"
+    },
+    {
+      "name": "Pagination",
+      "kind": "custom",
+      "description": "Pied de tableau : Précédent / Suivant à gauche, taille de page et position à droite.",
+      "html": "<nav class=\"ds-pagination\"><div><button>Précédent</button><button>Suivant</button></div><div><select><option>25 par page</option></select><span>Page 1 sur 3</span></div></nav>",
+      "css": ".ds-pagination { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:16px 24px; border-top:1px solid var(--color-filet, #ebebef); font:14px/20px Onest, ui-sans-serif, system-ui, sans-serif; color:var(--color-encre-doux, #52525b); } .ds-pagination div { display:flex; align-items:center; gap:8px; } .ds-pagination button { height:36px; padding:0 16px; border:none; border-radius:9999px; background:#fff; box-shadow:inset 0 0 0 1px var(--color-trait, #8f8f9c); font:600 14px Onest, sans-serif; color:var(--color-encre, #18181b); cursor:pointer; } .ds-pagination button:hover { background:var(--color-perle, #f6f6f8); } .ds-pagination select { height:36px; padding:0 12px; border:1px solid var(--color-trait, #8f8f9c); border-radius:9999px; background:#fff; font:14px Onest, sans-serif; color:var(--color-encre, #18181b); } .ds-pagination span { font-variant-numeric:tabular-nums; margin-left:8px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Le back-office doux",
+    "overview": "Un outil d'exploitation clair et calme, du niveau des bons tableaux SaaS : des cartes blanches aux coins arrondis posées sur un fond gris perle, des filets fins plutôt que des aplats, des boutons en pilule, et des pastilles d'état à point coloré qui disent l'état d'une transaction d'un coup d'œil. L'interface est lue au vidéoprojecteur par un jury puis au bureau par des exploitants : elle reste dense (tableaux à dix colonnes et plus) sans jamais paraître lourde.\n\nLa couleur porte du sens et seulement du sens. Le violet signale ce qu'on peut faire (action principale, écran actif, focus) ; l'ambre signale la vigilance ; le rouge est réservé au blocage et aux actions irréversibles ; le vert à la réussite ; le bleu à l'attente. Tout le reste est encre et gris. Une seule animation : l'écran affiché entre en glissant de 6 px.\n\nLe texte visible est en français ; l'outil se nomme « Exploitation » et ne reprend ni logo ni contenu InTouch. Les libellés de filtres et de colonnes suivent le vocabulaire du back-office InTouch et sont fixés (voir Components).",
+    "keyCharacteristics": [
+      "Fond gris perle, cartes blanches rayon 14 px, filets fins, ombres à peine perceptibles.",
+      "Violet pour agir, ambre pour surveiller, rouge pour bloquer ; jamais de couleur décorative.",
+      "Boutons, pastilles, sélecteurs et pagination en pilule ; champs rayon 10 px.",
+      "Barre latérale blanche de 248 px, bande haute sous 1024 px.",
+      "Tableaux restés tableaux : chiffres tabulaires, codes en chasse fixe, pagination côté navigateur.",
+      "Onest seule, trois graisses (400, 500, 600)."
+    ],
+    "rules": [
+      {
+        "name": "The Couleur-Sens Rule",
+        "body": "Chaque couleur saturée a un seul rôle : violet = agir, ambre = surveiller, rouge = bloquer ou irréversible, vert = réussi, bleu = en attente. Aucune couleur n'est employée pour décorer.",
+        "section": "colors"
+      },
+      {
+        "name": "The Rouge Rare Rule",
+        "body": "Le rouge n'apparaît que pour un blocage, une inscription active en liste noire, un dépassement de plafond ou une action qu'on ne peut pas défaire. Une étape sans effet immédiat (demande de levée) reste neutre.",
+        "section": "colors"
+      },
+      {
+        "name": "The Une Couleur par État Rule",
+        "body": "Un état a la même couleur partout : Réussie et Autorisée vert, En attente bleu, Bloquée rouge, Alerte ambre, Bannissement encre, Échouée et Annulée neutre.",
+        "section": "colors"
+      },
+      {
+        "name": "The Pas de Capitales Rule",
+        "body": "Aucun texte en capitales ni en surtitre : les libellés sont en casse de phrase. Seuls les codes métier (MTN_CASHOUT, CI, R_CUMUL_JOUR) gardent leurs capitales, en chasse fixe.",
+        "section": "typography"
+      },
+      {
+        "name": "The Chiffres Alignés Rule",
+        "body": "Tout montant, score, taux ou date d'un tableau est en chiffres tabulaires et les colonnes numériques (Montant, Score) sont alignées à droite.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tableau Reste Tableau Rule",
+        "body": "Aucune liste de cartes à la place d'un tableau, même à 390 px : le tableau défile horizontalement, avec un fondu blanc de 40 px sur le bord droit tant qu'il reste des colonnes à droite.",
+        "section": "layout"
+      },
+      {
+        "name": "The Filet d'abord Rule",
+        "body": "Séparer par un filet (filet ou bord), jamais par une ombre plus forte ; une ombre marquée n'appartient qu'à une surface modale.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** poser chaque contenu dans une carte blanche rayon 14 px sur le fond gris perle (#f6f6f8).",
+      "**Do** réserver le violet d'action (#7c3aed) au bouton principal, à l'entrée active et au focus.",
+      "**Do** montrer chaque état par une pastille à point coloré, avec la couleur fixe de son état.",
+      "**Do** passer en ambre ce qui demande de la vigilance : jauge à 80 % ou plus, score d'une transaction autorisée à 100 ou plus.",
+      "**Do** demander une confirmation dans un dialogue rouge explicite avant toute action irréversible.",
+      "**Do** garder les libellés du back-office InTouch tels quels (Date de transaction, Etat, Pays, Agence, Service, Réseau, Destinataire ; Code service, Nom agence).",
+      "**Do** paginer les listes (10, 25, 50, 100 par page) et signaler par un fondu à droite un tableau qui déborde.",
+      "**Do** donner aux boutons indisponibles un ton neutre (fond piste, texte encre pâle)."
+    ],
+    "donts": [
+      "**Don't** revenir aux formes carrées, aux aplats ni aux capitales condensées du monde précédent.",
+      "**Don't** employer le rouge pour une étape sans effet immédiat ni pour décorer.",
+      "**Don't** écrire de surtitre ou de libellé en capitales ; seuls les codes métier gardent leurs capitales.",
+      "**Don't** remplacer un tableau par des cartes empilées, même sur mobile.",
+      "**Don't** reprendre de logo ou de contenu InTouch, ni renommer « Réseau » en « Partenaire » ou « Pays » en « Groupe Réseaux ».",
+      "**Don't** utiliser une bibliothèque d'icônes ou une police système en titre : Onest et des icônes au trait de 1,75 px dessinées pour l'outil.",
+      "**Don't** ajouter d'animation autre que l'entrée de l'écran (280 ms, glissement de 6 px), coupée si l'utilisateur réduit les animations."
+    ]
+  }
+}
