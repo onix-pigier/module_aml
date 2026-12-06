@@ -1,6 +1,3 @@
-import '@fontsource-variable/hanken-grotesk';
-import '@fontsource/raleway/600.css';
-import '@fontsource/raleway/700.css';
 import type { Metadata } from 'next';
 import './globals.css';
 

@@ -13,15 +13,15 @@ export class AlertesController {
   constructor(private readonly alertes: AlertesService) {}
 
   @Get('alertes')
-  @ApiOperation({ summary: 'Alertes (filtres statut, agence)' })
+  @ApiOperation({ summary: 'Alertes et données de leur transaction (filtres statut, date de transaction, état, pays, agence, service, partenaire, destinataire)' })
   @Reponses({ status: 200, description: 'Alertes, plus récentes d’abord' }, 400, 422)
   lister(@Utilisateur() _utilisateur: string, @Query({ schema: filtreAlertesSchema }) filtre: FiltreAlertes): Promise<AlerteConsultee[]> {
     return this.alertes.alertes(filtre);
   }
 
   @Get('transactions-signalees')
-  @ApiOperation({ summary: 'Transactions autorisées proches des plafonds' })
-  @Reponses({ status: 200, description: 'Transactions signalées, plus récentes d’abord' }, 400)
+  @ApiOperation({ summary: 'Transactions autorisées proches des plafonds (filtres date de transaction, état, pays, agence, service, partenaire, destinataire)' })
+  @Reponses({ status: 200, description: 'Transactions signalées, plus récentes d’abord' }, 400, 422)
   signalees(@Utilisateur() _utilisateur: string, @Query({ schema: filtreSignaleesSchema }) filtre: FiltreSignalees): Promise<TransactionSignalee[]> {
     return this.alertes.signalees(filtre);
   }

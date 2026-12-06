@@ -24,11 +24,13 @@ La documentation est générée automatiquement à partir du code et publiée à
 | GET / POST  | /aml/v1/liste-noire                           | Lister ou inscrire manuellement une cible                                          |
 | POST        | /aml/v1/liste-noire/{numero}/levee/demande    | Levée, étape 1 (demandeur)                                                         |
 | POST        | /aml/v1/liste-noire/{numero}/levee/validation | Levée, étape 2 (validateur distinct du demandeur)                                  |
-| GET         | /aml/v1/alertes                               | Alertes (filtres statut et agence)                                                 |
+| GET         | /aml/v1/alertes                               | Alertes et données de leur transaction (filtres statut, date de transaction, état, pays, agence, service, partenaire, destinataire) |
 | GET         | /aml/v1/accumulations/cumuls                  | Cumuls d’une cible par heure, jour, semaine et mois, et reste avant chaque plafond |
 | POST        | /aml/v1/accumulations/reinitialisation        | Réinitialiser des accumulateurs (motif obligatoire, auteur tracé)                  |
 | GET         | /aml/v1/pays                                  | Pays actifs et leur devise                                                         |
-| GET         | /aml/v1/transactions-signalees                | Transactions signalées (proches d’un plafond ou ayant violé une règle ALERTER)     |
+| GET         | /aml/v1/services                              | Services actifs (code, libellé, type)                                              |
+| GET         | /aml/v1/partenaires                           | Partenaires réseau actifs (code, raison sociale)                                   |
+| GET         | /aml/v1/transactions-signalees                | Transactions signalées (proches d’un plafond ou ayant violé une règle ALERTER), mêmes filtres que les alertes |
 
 ***Figure 12** : Documentation interactive de l’API (Swagger)*
 

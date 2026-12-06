@@ -27,7 +27,7 @@ describe('Documentation OpenAPI /docs (e2e)', () => {
     expect(res.text).toContain('swagger-ui');
   });
 
-  it('documente exactement les 13 routes de AGENTS.md §9, et pas /admin', () => {
+  it('documente exactement les routes de AGENTS.md §9, et pas /admin', () => {
     const routes = Object.entries(doc.paths).flatMap(([chemin, ops]) =>
       Object.keys(ops as object).map((m) => `${m.toUpperCase()} ${chemin}`),
     );
@@ -46,6 +46,8 @@ describe('Documentation OpenAPI /docs (e2e)', () => {
         'GET /aml/v1/accumulations/cumuls',
         'POST /aml/v1/accumulations/reinitialisation',
         'GET /aml/v1/pays',
+        'GET /aml/v1/services',
+        'GET /aml/v1/partenaires',
         'GET /aml/v1/transactions-signalees',
       ].sort(),
     );

@@ -14,28 +14,28 @@ export function ResultatReinitialisation({ resultat, devise }: { resultat: Resul
     <div className="mt-6">
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <Pastille ton={resultat.apercu ? 'info' : 'succes'}>{resultat.apercu ? 'Aperçu' : 'Effectuée'}</Pastille>
-        <h3 className="text-sm font-bold text-encre">{resultat.apercu ? "Rien n'a encore été modifié" : 'Réinitialisation enregistrée et tracée'}</h3>
+        <h3 className="text-sm font-semibold text-encre">{resultat.apercu ? "Rien n'a encore été modifié" : 'Réinitialisation enregistrée et tracée'}</h3>
       </div>
       <Tableau
         entetes={[{ libelle: 'Période' }, { libelle: 'Tranche' }, ...PERIMETRES.map((p) => ({ libelle: LIBELLE_PERIMETRE[p], nombre: true }))]}
-        vide={lignes.length === 0 ? 'Aucun compteur en cours pour cette cible : rien à réinitialiser.' : undefined}
+        vide={lignes.length === 0 ? 'Rien à réinitialiser.' : undefined}
         largeurMin={640}
       >
         {lignes.map(({ periode, tranche, cellules }) => (
           <tr key={periode}>
             <td className="py-3 font-semibold">{LIBELLE_PERIODE[periode]}</td>
-            <td className="py-3 text-slate-600">{formatTranche(periode, tranche)}</td>
+            <td className="py-3 text-encre-doux">{formatTranche(periode, tranche)}</td>
             {cellules.map((c, i) => (
               <td key={PERIMETRES[i]} className="whitespace-nowrap py-3 text-right tabular-nums">
                 {c === null ? (
-                  <span className="text-slate-500">—</span>
+                  <span className="text-encre-pale">—</span>
                 ) : (
                   <>
-                    <span className="text-slate-600">{formatMontant(c.avant.montantCumule, devise)}</span>
-                    <span aria-hidden className="px-1.5 text-slate-500">→</span>
+                    <span className="text-encre-doux">{formatMontant(c.avant.montantCumule, devise)}</span>
+                    <span aria-hidden className="px-1.5 text-encre-pale">→</span>
                     <span className="sr-only"> devient </span>
-                    <span className={egal(c.avant, c.apres) ? '' : 'font-bold text-marque-800'}>{formatMontant(c.apres.montantCumule, devise)}</span>
-                    <span className="block text-xs text-slate-600">
+                    <span className={egal(c.avant, c.apres) ? '' : 'font-semibold text-violet-700'}>{formatMontant(c.apres.montantCumule, devise)}</span>
+                    <span className="block text-xs text-encre-doux">
                       {c.avant.nbTransactions} → {formatTransactions(c.apres.nbTransactions)}
                     </span>
                   </>
@@ -46,8 +46,8 @@ export function ResultatReinitialisation({ resultat, devise }: { resultat: Resul
         ))}
       </Tableau>
       {lignes.length > 0 && (
-        <p className="mt-3 text-xs text-slate-600">
-          « Après » garde les transactions encore en réservation provisoire : seul le confirmé est remis à zéro.
+        <p className="mt-3 text-xs text-encre-doux">
+          Les réservations provisoires restent comptées.
         </p>
       )}
     </div>

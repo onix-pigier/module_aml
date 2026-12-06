@@ -11,13 +11,30 @@ export const LIBELLE_PERIODE: Record<Periode, string> = { HEURE: 'Heure', JOUR: 
 export const LIBELLE_PERIMETRE: Record<Perimetre, string> = { PAYIN: 'PAYIN', PAYOUT: 'PAYOUT', TOUS: 'Tous services' };
 
 /** Un seul libellé par type de cible, partout dans l'interface (sélecteur, sous-titres, dialogue, liste noire). */
-export const LIBELLE_TYPE_CIBLE = { TELEPHONE: 'Téléphone', AGENCE: 'Agence', PARTENAIRE: 'Partenaire', IDENTITE: 'Identité' } as const;
+export const LIBELLE_TYPE_CIBLE = { TELEPHONE: 'Téléphone', AGENCE: 'Agence', PARTENAIRE: 'Réseau', IDENTITE: 'Identité' } as const;
 
 export const LIBELLE_CONSEQUENCE = { ALERTE: 'Alerte', BLOCAGE: 'Blocage', BANNISSEMENT: 'Bannissement' } as const;
 export const LIBELLE_STATUT_ALERTE = { NOUVELLE: 'Nouvelle', EN_COURS: 'En cours', TRAITEE: 'Traitée', CLASSEE: 'Classée' } as const;
 export const LIBELLE_STATUT_INSCRIPTION = { ACTIVE: 'Active', LEVEE_DEMANDEE: 'Levée demandée', LEVEE: 'Levée' } as const;
 export const LIBELLE_ORIGINE = { MANUELLE: 'Manuelle', AUTOMATIQUE: 'Automatique' } as const;
 export const LIBELLE_STATUT_OPERATIONNEL = { EN_ATTENTE: 'En attente', REUSSIE: 'Réussie', ECHOUEE: 'Échouée', ANNULEE: 'Annulée' } as const;
+export const LIBELLE_VERDICT = { AUTORISEE: 'Autorisée', BLOQUEE: 'Bloquée' } as const;
+
+/** Entrée de liste au format du back-office : « code (libellé) ». */
+export const codeLibelle = (code: string, libelle: string) => `${code} (${libelle})`;
+
+/**
+ * Périodes du tableau « Par période » : celles qu'un plafond vise sont mises en avant, les autres repliées.
+ * Sans aucun plafond, rien n'est mis en avant : les quatre périodes restent affichées.
+ */
+export function periodesEnAvant(regles: { periode: Periode }[]): { enAvant: Periode[]; repliees: Periode[] } {
+  const visees = new Set(regles.map((r) => r.periode));
+  if (visees.size === 0) return { enAvant: PERIODES, repliees: [] };
+  return { enAvant: PERIODES.filter((p) => visees.has(p)), repliees: PERIODES.filter((p) => !visees.has(p)) };
+}
+
+/** Tronque au milieu (début…fin) : les identifiants se distinguent souvent par leur fin. Court : inchangé. */
+export const tronquerMilieu = (s: string, debut = 8, fin = 6) => (s.length <= debut + fin + 1 ? s : `${s.slice(0, debut)}…${s.slice(-fin)}`);
 
 export const formatNombre = (n: number) => nombre.format(n);
 export const formatMontant = (n: number, devise: string) => `${nombre.format(n)} ${devise}`;

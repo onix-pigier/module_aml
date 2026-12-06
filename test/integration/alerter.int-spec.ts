@@ -70,17 +70,26 @@ describe('Règle ALERTER : alerte sans blocage', () => {
 
     // Remonte dans les transactions signalées (ligne complète) et dans les alertes de l'agence, et
     // seulement de celle-ci (filtre par agence impliquée, IMPLIQUER).
+    // Données de la transaction (colonnes du back-office), communes aux deux listes.
+    const donnees = {
+      pays: 'CI',
+      libellePays: "Côte d'Ivoire",
+      service: 'MTN_CASHOUT',
+      libelleService: 'MTN Mobile Money — retrait',
+      montant: 15_000,
+      numeroOrigine: num.e164,
+      numeroDestination: null,
+      agence: AGENCE,
+      nomAgence: 'Agence de test ALERTER',
+      partenaire: 'PART_TOTAL',
+      libellePartenaire: 'Total Distribution (démo)',
+      statutOperationnel: 'EN_ATTENTE',
+      verdict: 'AUTORISEE',
+      score: 150,
+    };
     const signalees = await conformite(r.app, 'agent.alice').get('/aml/v1/transactions-signalees').expect(200);
     expect(signalees.body.filter((t: { reference: string }) => t.reference === res.body.reference)).toEqual([
-      {
-        reference: res.body.reference,
-        dateEvaluation: transaction.dateEvaluation.toISOString(),
-        pays: 'CI',
-        service: 'MTN_CASHOUT',
-        montant: 15_000,
-        score: 150,
-        statutOperationnel: 'EN_ATTENTE',
-      },
+      { reference: res.body.reference, dateEvaluation: transaction.dateEvaluation.toISOString(), ...donnees },
     ]);
     const alertes = await conformite(r.app, 'agent.alice').get(`/aml/v1/alertes?agence=${AGENCE}`).expect(200);
     expect(alertes.body).toEqual([
@@ -93,6 +102,7 @@ describe('Règle ALERTER : alerte sans blocage', () => {
         regle: REGLE,
         transaction: res.body.reference,
         listeNoire: null,
+        ...donnees,
       },
     ]);
     const autreAgence = await conformite(r.app, 'agent.alice').get('/aml/v1/alertes?agence=AG_TOTAL_01').expect(200);
